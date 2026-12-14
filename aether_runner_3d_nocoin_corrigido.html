@@ -1,0 +1,2753 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aether Runner 3D — Capa, Aura, 3 Vidas e Modo No-Coin</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        if (window.tailwind) {
+            tailwind.config = {
+                theme: {
+                    extend: {
+                        fontFamily: {
+                            sans: ['Inter', 'system-ui', 'sans-serif']
+                        }
+                    }
+                }
+            };
+        }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #050816;
+            color: #f8fafc;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        #game-shell {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: radial-gradient(circle at 50% 20%, #1e1b4b 0%, #090d1f 55%, #04060e 100%);
+        }
+        #canvas-wrap {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .glass-panel {
+            background: rgba(10, 15, 35, 0.92);
+            border: 1px solid rgba(148, 163, 184, 0.24);
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.48);
+        }
+        .neon-btn {
+            transition: transform 0.14s ease, box-shadow 0.2s ease, filter 0.2s ease;
+        }
+        .neon-btn:hover {
+            transform: translateY(-1px);
+            filter: brightness(1.06);
+        }
+        .neon-btn:active {
+            transform: scale(0.97);
+        }
+        .hidden-screen {
+            display: none !important;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 18px rgba(239, 68, 68, 0.35); }
+            50% { box-shadow: 0 0 32px rgba(239, 68, 68, 0.72); }
+        }
+        .nocoin-active-glow {
+            animation: pulseGlow 2s infinite;
+        }
+        @keyframes heartBeat {
+            0%, 100% { transform: scale(1); }
+            35% { transform: scale(1.24); }
+            70% { transform: scale(0.94); }
+        }
+        .heart-pop {
+            animation: heartBeat 0.36s ease;
+        }
+        @keyframes shakeBanner {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-6px); }
+            40% { transform: translateX(6px); }
+            60% { transform: translateX(-4px); }
+            80% { transform: translateX(4px); }
+        }
+        .stumble-alert {
+            animation: shakeBanner 0.4s ease;
+        }
+        .roster-scroll::-webkit-scrollbar,
+        #start-menu::-webkit-scrollbar {
+            width: 7px;
+            height: 7px;
+        }
+        .roster-scroll::-webkit-scrollbar-track,
+        #start-menu::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 999px;
+        }
+        .roster-scroll::-webkit-scrollbar-thumb,
+        #start-menu::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.35);
+            border-radius: 999px;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-shell">
+        <div id="canvas-wrap"></div>
+
+        <!-- Top HUD -->
+        <div id="hud-top" class="hidden-screen fixed top-0 left-0 right-0 z-20 p-3 sm:p-5 pointer-events-none">
+            <div class="max-w-6xl mx-auto flex flex-wrap items-start justify-between gap-2.5">
+                <div class="flex flex-col gap-2">
+                    <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                        <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-3">
+                            <div>
+                                <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Pontos</div>
+                                <div id="hud-score" class="text-lg sm:text-xl font-extrabold text-white tabular-nums">0</div>
+                            </div>
+                            <div class="h-7 w-px bg-slate-700/70"></div>
+                            <div>
+                                <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Tempo</div>
+                                <div id="hud-time" class="text-lg sm:text-xl font-extrabold text-cyan-300 tabular-nums">00:00</div>
+                            </div>
+                            <div class="h-7 w-px bg-slate-700/70"></div>
+                            <div id="hud-coin-box">
+                                <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Moedas</div>
+                                <div id="hud-coins" class="text-lg sm:text-xl font-extrabold text-amber-300 tabular-nums">0</div>
+                            </div>
+                        </div>
+
+                        <div id="hud-lives-card" class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2">
+                            <span class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mr-0.5">Vidas</span>
+                            <div id="hud-hearts" class="flex items-center gap-1 text-lg leading-none" aria-label="Vidas restantes"></div>
+                        </div>
+
+                        <div id="hud-mode-badge" class="glass-panel rounded-2xl px-3.5 py-2 text-xs font-bold tracking-wide uppercase">
+                            Modo Normal
+                        </div>
+
+                        <div class="glass-panel rounded-2xl px-3 py-2 text-xs font-semibold text-slate-200 hidden md:flex items-center gap-2">
+                            <span id="hud-map-name" class="text-indigo-300 font-bold">Metrópole Aether</span>
+                            <span class="text-slate-600">•</span>
+                            <span id="hud-char-name" class="text-cyan-300 font-bold">#01 Solarix</span>
+                        </div>
+                    </div>
+
+                    <div id="hud-status-banner" class="hidden-screen glass-panel rounded-xl px-3.5 py-1.5 text-xs font-extrabold tracking-wide uppercase w-fit"></div>
+                </div>
+
+                <div class="flex items-center gap-2 pointer-events-auto">
+                    <button id="quick-custom-btn" type="button" class="neon-btn glass-panel rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-cyan-200 hover:text-white flex items-center gap-1.5">
+                        <span>Capa, Aura &amp; 50</span>
+                    </button>
+                    <button id="pause-btn" type="button" class="neon-btn glass-panel rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-slate-200 hover:text-white">
+                        Pausar
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Drawer -->
+        <div id="quick-drawer" class="hidden-screen fixed top-16 right-3 sm:right-5 z-30 w-80 max-w-[92vw] max-h-[82vh] overflow-y-auto roster-scroll glass-panel rounded-3xl p-4 space-y-3.5">
+            <div class="flex items-center justify-between">
+                <span class="text-sm font-bold text-white">Ajuste Rápido</span>
+                <button id="close-quick-drawer" type="button" class="text-xs text-slate-400 hover:text-white px-2 py-1 rounded-lg bg-slate-800/70">Fechar</button>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Personagem (50)</label>
+                <select id="quick-char-select" class="w-full rounded-xl bg-slate-900/90 border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400"></select>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Mapa (8)</label>
+                <select id="quick-map-select" class="w-full rounded-xl bg-slate-900/90 border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-400"></select>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-300 mb-1">Estilo da Capa</label>
+                <select id="quick-cape-style" class="w-full rounded-xl bg-slate-900/90 border border-slate-700 px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-400">
+                    <option value="ROYAL">Capa Real Clássica</option>
+                    <option value="SPECTRAL">Capa Espectral Rasgada</option>
+                    <option value="CYBER">Capa Neon Cyber</option>
+                    <option value="NONE">Sem Capa</option>
+                </select>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Cor da Capa</label>
+                    <input id="quick-cape-color" type="color" value="#ef4444" class="w-full h-9 rounded-xl bg-slate-900 border border-slate-700 cursor-pointer p-1">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-300 mb-1">Cor da Aura</label>
+                    <input id="quick-aura-color" type="color" value="#38bdf8" class="w-full h-9 rounded-xl bg-slate-900 border border-slate-700 cursor-pointer p-1">
+                </div>
+            </div>
+
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300 font-semibold">Tamanho da Aura</span>
+                    <span id="quick-aura-size-val" class="text-cyan-300 font-bold">1.15x</span>
+                </div>
+                <input id="quick-aura-size" type="range" min="0.4" max="2.2" step="0.05" value="1.15" class="w-full accent-cyan-400 cursor-pointer">
+            </div>
+
+            <div>
+                <div class="flex justify-between text-xs mb-1">
+                    <span class="text-slate-300 font-semibold">Intensidade da Aura</span>
+                    <span id="quick-aura-int-val" class="text-cyan-300 font-bold">80%</span>
+                </div>
+                <input id="quick-aura-int" type="range" min="0" max="1" step="0.05" value="0.8" class="w-full accent-cyan-400 cursor-pointer">
+            </div>
+        </div>
+
+        <!-- Start Menu Overlay -->
+        <div id="start-menu" style="position: fixed; inset: 0; z-index: 20;" class="bg-slate-950/85 overflow-y-auto p-3 sm:p-6 flex items-center justify-center">
+            <div class="glass-panel rounded-3xl w-full max-w-4xl my-auto overflow-hidden shadow-2xl">
+                <div class="p-5 sm:p-7 border-b border-slate-800/80 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div>
+                        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-xs font-bold tracking-wide uppercase mb-2">
+                            Aether Runner 3D • 50 Personagens &amp; 8 Mapas
+                        </div>
+                        <h1 class="text-2xl sm:text-4xl font-black tracking-tight text-white">
+                            Aether <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-sky-300 to-indigo-400">Runner 3D</span>
+                        </h1>
+                        <p class="text-xs sm:text-sm text-slate-300 mt-1">
+                            Personagens humanoides articulados com capa dinâmica, aura ajustável, 3 vidas com tombo, 8 mapas e obstáculos reais.
+                        </p>
+                    </div>
+                    <div class="glass-panel rounded-2xl px-4 py-3 text-right shrink-0">
+                        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Recorde Atual</div>
+                        <div id="menu-best-score" class="text-xl sm:text-2xl font-black text-amber-300 tabular-nums">0</div>
+                        <div id="menu-best-mode" class="text-[11px] text-slate-400">Modo Normal</div>
+                    </div>
+                </div>
+
+                <div class="p-5 sm:p-7 space-y-6">
+                    <!-- Mode Selection -->
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">1. Escolha o Modo de Jogo</label>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <button id="mode-normal-btn" type="button" class="neon-btn text-left p-4 rounded-2xl border-2 border-cyan-400 bg-cyan-500/15 transition">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="text-base font-extrabold text-white">Modo Normal</span>
+                                    <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-cyan-400/20 text-cyan-200">3 Vidas + Moedas</span>
+                                </div>
+                                <p class="text-xs text-slate-300 leading-relaxed">
+                                    Colete moedas douradas, desvie de trens, cones e barreiras com <strong>3 vidas</strong> (animação de tombo e escudo temporário) e pegue corações etéreos para curar.
+                                </p>
+                            </button>
+
+                            <button id="mode-nocoin-btn" type="button" class="neon-btn text-left p-4 rounded-2xl border border-slate-700/80 bg-slate-900/65 hover:border-red-400/60 transition">
+                                <div class="flex items-center justify-between mb-1">
+                                    <span class="text-base font-extrabold text-red-300">Modo No-Coin</span>
+                                    <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-red-500/20 text-red-200 border border-red-400/30">Moeda = Morte</span>
+                                </div>
+                                <p class="text-xs text-slate-300 leading-relaxed">
+                                    <strong>Proibido tocar em moedas!</strong> Encostar em qualquer moeda causa <strong>morte imediata</strong>. As moedas têm micro-hitbox mínima (<strong>0.14u</strong>) para passar rente.
+                                </p>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Playable Maps -->
+                    <div class="bg-slate-900/55 border border-slate-800/90 rounded-2xl p-4 space-y-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                            <div>
+                                <div class="text-sm font-bold text-white">2. Mapas Jogáveis (8)</div>
+                                <div id="selected-map-desc" class="text-xs text-slate-400">Pista orbital iluminada acima das nuvens</div>
+                            </div>
+                            <select id="map-select" class="rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs font-semibold text-indigo-200 focus:outline-none focus:border-indigo-400"></select>
+                        </div>
+                    </div>
+
+                    <!-- 50 Selectable Characters -->
+                    <div class="bg-slate-900/55 border border-slate-800/90 rounded-2xl p-4 space-y-3">
+                        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
+                            <div>
+                                <div class="text-sm font-bold text-white">3. Elenco de Personagens (50 Selecionáveis)</div>
+                                <div id="selected-char-summary" class="text-xs text-cyan-300 font-medium">#01 Solarix • Guardião Solar • Capa Real &amp; Aura</div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <input id="roster-search" type="text" placeholder="Buscar nome ou título..." class="rounded-xl bg-slate-950/90 border border-slate-700 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-400">
+                                <button id="random-char-btn" type="button" class="neon-btn px-3 py-1.5 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/40 text-xs font-bold text-indigo-200">
+                                    Sortear
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="roster-filters" class="flex flex-wrap gap-1.5">
+                            <button type="button" data-filter="ALL" class="roster-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-500/25 text-cyan-200 border border-cyan-400/50">Todos (50)</button>
+                            <button type="button" data-filter="SOLAR" class="roster-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800/80 text-slate-300 border border-slate-700">Solar/Fogo</button>
+                            <button type="button" data-filter="FROST" class="roster-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800/80 text-slate-300 border border-slate-700">Gelo/Vento</button>
+                            <button type="button" data-filter="CYBER" class="roster-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800/80 text-slate-300 border border-slate-700">Cyber/Tech</button>
+                            <button type="button" data-filter="SHADOW" class="roster-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800/80 text-slate-300 border border-slate-700">Sombra/Arcano</button>
+                            <button type="button" data-filter="TITA" class="roster-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800/80 text-slate-300 border border-slate-700">Titã/Guerreiro</button>
+                        </div>
+
+                        <div id="character-roster-grid" class="roster-scroll grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 max-h-56 overflow-y-auto pr-1"></div>
+                    </div>
+
+                    <!-- Cape & Aura Customizer -->
+                    <div class="bg-slate-900/55 border border-slate-800/90 rounded-2xl p-4 space-y-4">
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm font-bold text-white">4. Capa &amp; Aura ao Vivo</span>
+                            <span id="preview-char-badge" class="text-xs text-cyan-300 font-semibold">#01 • Solarix</span>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-300 mb-1.5">Tipo de Capa</label>
+                                <select id="cape-style-select" class="w-full rounded-xl bg-slate-950/90 border border-slate-700 px-3 py-2 text-xs sm:text-sm text-white focus:outline-none focus:border-cyan-400">
+                                    <option value="ROYAL">Capa Real Clássica</option>
+                                    <option value="SPECTRAL">Capa Espectral Rasgada</option>
+                                    <option value="CYBER">Capa Neon Cyber</option>
+                                    <option value="NONE">Sem Capa</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-300 mb-1.5">Cor da Capa</label>
+                                <div class="flex items-center gap-2">
+                                    <input id="cape-color-input" type="color" value="#ef4444" class="w-12 h-9 rounded-xl bg-slate-950 border border-slate-700 cursor-pointer p-1">
+                                    <span id="cape-color-hex" class="text-xs font-mono text-slate-300">#EF4444</span>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-300 mb-1.5">Cor da Aura</label>
+                                <div class="flex items-center gap-2">
+                                    <input id="aura-color-input" type="color" value="#38bdf8" class="w-12 h-9 rounded-xl bg-slate-950 border border-slate-700 cursor-pointer p-1">
+                                    <span id="aura-color-hex" class="text-xs font-mono text-slate-300">#38BDF8</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <div class="flex justify-between text-xs mb-1.5">
+                                    <span class="font-semibold text-slate-300">Tamanho da Aura</span>
+                                    <span id="aura-size-label" class="font-bold text-cyan-300">1.15x</span>
+                                </div>
+                                <input id="aura-size-slider" type="range" min="0.4" max="2.2" step="0.05" value="1.15" class="w-full accent-cyan-400 cursor-pointer">
+                            </div>
+
+                            <div>
+                                <div class="flex justify-between text-xs mb-1.5">
+                                    <span class="font-semibold text-slate-300">Intensidade da Aura</span>
+                                    <span id="aura-intensity-label" class="font-bold text-cyan-300">80%</span>
+                                </div>
+                                <input id="aura-intensity-slider" type="range" min="0" max="1" step="0.05" value="0.8" class="w-full accent-cyan-400 cursor-pointer">
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-800/80">
+                            <div>
+                                <div class="text-xs font-bold text-amber-300">Mostrar Micro-Hitbox (No-Coin)</div>
+                                <div class="text-[11px] text-slate-400">Exibe o núcleo minúsculo (0.14u) letal da moeda no modo No-Coin</div>
+                            </div>
+                            <button id="toggle-hitbox-btn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition">
+                                Desligado
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row items-center justify-between gap-4 pt-1">
+                        <div class="text-xs text-slate-400 text-center sm:text-left">
+                            Controles: <span class="text-slate-200 font-semibold">A / D</span> ou <span class="text-slate-200 font-semibold">← / →</span> trocar faixa • <span class="text-slate-200 font-semibold">W / ↑ / Espaço</span> pular • <span class="text-slate-200 font-semibold">S / ↓</span> deslizar
+                        </div>
+                        <button id="start-game-btn" type="button" class="neon-btn w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-gradient-to-r from-cyan-500 via-sky-500 to-indigo-500 text-slate-950 font-black text-sm sm:text-base tracking-wide shadow-lg shadow-cyan-500/25 cursor-pointer">
+                            Iniciar Corrida
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pause Modal -->
+        <div id="pause-modal" class="hidden-screen fixed inset-0 z-30 bg-slate-950/80 flex items-center justify-center p-4">
+            <div class="glass-panel rounded-3xl max-w-sm w-full p-6 text-center space-y-4">
+                <h2 class="text-2xl font-black text-white">Jogo Pausado</h2>
+                <p class="text-xs text-slate-300">Respire fundo e retome sua corrida no ritmo certo.</p>
+                <div class="flex flex-col gap-2.5 pt-1">
+                    <button id="resume-btn" type="button" class="neon-btn w-full py-3 rounded-2xl bg-cyan-400 text-slate-950 font-extrabold text-sm">Continuar</button>
+                    <button id="pause-menu-btn" type="button" class="neon-btn w-full py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm border border-slate-700">Voltar ao Menu</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Game Over Modal -->
+        <div id="gameover-modal" class="hidden-screen fixed inset-0 z-30 bg-slate-950/85 flex items-center justify-center p-4">
+            <div class="glass-panel rounded-3xl max-w-md w-full p-6 sm:p-7 text-center space-y-5">
+                <div>
+                    <div id="gameover-badge" class="inline-block px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-red-500/20 text-red-300 border border-red-400/30 mb-2">
+                        Fim de Corrida
+                    </div>
+                    <h2 id="gameover-title" class="text-2xl sm:text-3xl font-black text-white">Você Caiu</h2>
+                    <p id="gameover-reason" class="text-xs sm:text-sm text-slate-300 mt-1">As energias da pista se esgotaram.</p>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3">
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Pontos</div>
+                        <div id="final-score" class="text-lg sm:text-xl font-black text-white tabular-nums mt-0.5">0</div>
+                    </div>
+                    <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3">
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Moedas</div>
+                        <div id="final-coins" class="text-lg sm:text-xl font-black text-amber-300 tabular-nums mt-0.5">0</div>
+                    </div>
+                    <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3">
+                        <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Tempo</div>
+                        <div id="final-time" class="text-lg sm:text-xl font-black text-cyan-300 tabular-nums mt-0.5">00:00</div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-2.5">
+                    <button id="restart-btn" type="button" class="neon-btn flex-1 py-3 rounded-2xl bg-gradient-to-r from-cyan-400 to-indigo-400 text-slate-950 font-black text-sm">Jogar Novamente</button>
+                    <button id="gameover-menu-btn" type="button" class="neon-btn flex-1 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm border border-slate-700">Menu Principal</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Mobile Touch Controls -->
+        <div id="touch-controls" class="hidden-screen fixed bottom-4 left-4 right-4 z-20 flex items-center justify-between pointer-events-none sm:hidden">
+            <div class="flex gap-2 pointer-events-auto">
+                <button id="touch-left" type="button" class="w-14 h-14 rounded-2xl glass-panel flex items-center justify-center text-xl font-black text-white active:scale-95">←</button>
+                <button id="touch-right" type="button" class="w-14 h-14 rounded-2xl glass-panel flex items-center justify-center text-xl font-black text-white active:scale-95">→</button>
+            </div>
+            <div class="flex gap-2 pointer-events-auto">
+                <button id="touch-slide" type="button" class="px-4 h-14 rounded-2xl glass-panel flex items-center justify-center text-xs font-extrabold uppercase text-cyan-200 active:scale-95">Deslizar</button>
+                <button id="touch-jump" type="button" class="px-4 h-14 rounded-2xl glass-panel flex items-center justify-center text-xs font-extrabold uppercase text-amber-200 active:scale-95">Pular</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // 1. 50 SELECTABLE CHARACTERS & 8 PLAYABLE MAPS
+            const ARCHETYPES = [
+                { key: 'SOLAR', label: 'Solar/Fogo', runStyle: 'sprinter', headGear: 'crest', capeStyle: 'ROYAL', auraSize: 1.2, auraIntensity: 0.85 },
+                { key: 'FROST', label: 'Gelo/Vento', runStyle: 'agile', headGear: 'halo', capeStyle: 'SPECTRAL', auraSize: 1.15, auraIntensity: 0.8 },
+                { key: 'CYBER', label: 'Cyber/Tech', runStyle: 'cyber', headGear: 'visor', capeStyle: 'CYBER', auraSize: 1.1, auraIntensity: 0.82 },
+                { key: 'SHADOW', label: 'Sombra/Arcano', runStyle: 'phantom', headGear: 'horns', capeStyle: 'SPECTRAL', auraSize: 1.28, auraIntensity: 0.88 },
+                { key: 'TITA', label: 'Titã/Guerreiro', runStyle: 'heavy', headGear: 'crest', capeStyle: 'ROYAL', auraSize: 1.35, auraIntensity: 0.82 }
+            ];
+
+            const CHAR_NAMES = [
+                ['Solarix', 'Guardião Solar', '#f97316', '#ef4444', '#fbbf24'],
+                ['Glacius', 'Arauto do Gelo', '#38bdf8', '#0284c7', '#bae6fd'],
+                ['Vortex', 'Lâmina do Vento', '#2dd4bf', '#0d9488', '#99f6e4'],
+                ['Nyxel', 'Fantasma Noturno', '#a855f7', '#6b21a8', '#e9d5ff'],
+                ['Kaelen', 'Colosso de Aço', '#64748b', '#dc2626', '#38bdf8'],
+                ['Ignis', 'Chama Viva', '#ef4444', '#f59e0b', '#fde047'],
+                ['Zephyra', 'Brisa Veloz', '#34d399', '#059669', '#a7f3d0'],
+                ['Cypher', 'Infiltrador Neon', '#ec4899', '#06b6d4', '#22d3ee'],
+                ['Umbra', 'Sombra Etérea', '#6366f1', '#312e81', '#c084fc'],
+                ['Bram', 'Martelo da Aurora', '#d97706', '#991b1b', '#fb923c'],
+                ['Helios', 'Coroa Radiante', '#facc15', '#ea580c', '#fef08a'],
+                ['Boreas', 'Tempestade Polar', '#0ea5e9', '#1d4ed8', '#7dd3fc'],
+                ['Pulse', 'Sintetizador X', '#06b6d4', '#8b5cf6', '#67e8f9'],
+                ['Malakor', 'Feiticeiro do Abismo', '#9333ea', '#4c1d95', '#d8b4fe'],
+                ['Thorne', 'Sentinela de Pedra', '#78716c', '#b91c1c', '#f59e0b'],
+                ['Pyra', 'Fênix Escarlate', '#f43f5e', '#e11d48', '#fda4af'],
+                ['Caelum', 'Viajante Celeste', '#60a5fa', '#2563eb', '#93c5fd'],
+                ['Neonix', 'Corredor de Grade', '#10b981', '#ec4899', '#34d399'],
+                ['Vesper', 'Crepúsculo Arcano', '#8b5cf6', '#581c87', '#c4b5fd'],
+                ['Dorian', 'Guarda de Ferro', '#94a3b8', '#b45309', '#38bdf8'],
+                ['Aurelia', 'Luz do Amanhecer', '#fb923c', '#f97316', '#fde68a'],
+                ['Frostbite', 'Cristal Cortante', '#22d3ee', '#0369a1', '#a5f3fc'],
+                ['Volt', 'Sobrecarga 99', '#eab308', '#06b6d4', '#fef08a'],
+                ['Shade', 'Véu Silencioso', '#475569', '#7e22ce', '#a855f7'],
+                ['Garrick', 'Bastião da Fronteira', '#a16207', '#7f1d1d', '#fbbf24'],
+                ['Cinder', 'Brasa Ardente', '#ea580c', '#dc2626', '#fdba74'],
+                ['Sirocco', 'Rajada do Deserto', '#fbbf24', '#0d9488', '#fde047'],
+                ['Kitsune', 'Raposa Cibernética', '#f472b6', '#6366f1', '#f9a8d4'],
+                ['Moros', 'Oráculo do Vazio', '#7c3aed', '#1e1b4b', '#ddd6fe'],
+                ['Tarek', 'Titã do Trovão', '#3b82f6', '#991b1b', '#60a5fa'],
+                ['Solstice', 'Eclipse Dourado', '#f59e0b', '#7c2d12', '#fcd34d'],
+                ['Cryo', 'Neve Eterna', '#e0f2fe', '#0284c7', '#38bdf8'],
+                ['Byte', 'Fantasma de Dados', '#4ade80', '#0f766e', '#86efac'],
+                ['Obsidian', 'Lâmina Obscura', '#334155', '#6b21a8', '#c084fc'],
+                ['Ragnar', 'Senhor da Muralha', '#b45309', '#450a0a', '#f97316'],
+                ['Ember', 'Faísca Solar', '#fb7185', '#c2410c', '#fecdd3'],
+                ['Aetheris', 'Vento das Alturas', '#2dd4bf', '#1e40af', '#5eead4'],
+                ['Glitch', 'Ciber-Espectro', '#e879f9', '#0891b2', '#f0abfc'],
+                ['Nox', 'Sombra Lunar', '#818cf8', '#3b0764', '#a5b4fc'],
+                ['Valkor', 'Cavaleiro de Bronze', '#c2410c', '#78350f', '#fb923c'],
+                ['Inferno', 'Vulcão Caminhante', '#dc2626', '#7f1d1d', '#f97316'],
+                ['Stratos', 'Ciclone Azul', '#0284c7', '#0f766e', '#7dd3fc'],
+                ['Tronics', 'Unidade Zeta', '#14b8a6', '#be185d', '#2dd4bf'],
+                ['Wraith', 'Espectro Antigo', '#a855f7', '#312e81', '#d8b4fe'],
+                ['Krag', 'Montanha Viva', '#57534e', '#b91c1c', '#facc15'],
+                ['Blaze', 'Cometa Veloz', '#f97316', '#be123c', '#fde047'],
+                ['Mistral', 'Gelo Celeste', '#38bdf8', '#1e3a8a', '#bae6fd'],
+                ['Hex', 'Tecno-Mago', '#c026d3', '#1d4ed8', '#e879f9'],
+                ['Draven', 'Caçador do Crepúsculo', '#6d28d9', '#4c0519', '#c4b5fd'],
+                ['Omega', 'Supremo da Pista', '#38bdf8', '#ef4444', '#facc15']
+            ];
+
+            const CHARACTERS_50 = CHAR_NAMES.map((item, index) => {
+                const arch = ARCHETYPES[index % ARCHETYPES.length];
+                return {
+                    id: index + 1,
+                    code: String(index + 1).padStart(2, '0'),
+                    name: item[0],
+                    title: `${item[1]} • ${arch.label}`,
+                    category: arch.key,
+                    suitColor: item[2],
+                    capeColor: item[3],
+                    auraColor: item[4],
+                    capeStyle: arch.capeStyle,
+                    auraSize: arch.auraSize,
+                    auraIntensity: arch.auraIntensity,
+                    runStyle: arch.runStyle,
+                    headGear: arch.headGear
+                };
+            });
+
+            const PLAYABLE_MAPS = [
+                {
+                    id: 'AETHER_CITY',
+                    name: 'Metrópole Aether',
+                    tagline: 'Pista orbital iluminada acima das nuvens',
+                    bgCss: 'radial-gradient(circle at 50% 20%, #1e1b4b 0%, #090d1f 55%, #04060e 100%)',
+                    fogColor: 0x090d1f,
+                    fogNear: 28,
+                    fogFar: 112,
+                    hemiSky: 0x93c5fd,
+                    hemiGround: 0x1e1b4b,
+                    hemiIntensity: 1.0,
+                    dirColor: 0xffffff,
+                    dirIntensity: 1.35,
+                    trackColor: 0x111827,
+                    railColor: 0x38bdf8,
+                    trimColor: 0x6366f1,
+                    sceneryColor: 0x1e293b,
+                    sceneryAccent: 0x38bdf8,
+                    speedMult: 1.0
+                },
+                {
+                    id: 'SUBWAY_TUNNEL',
+                    name: 'Metrô Subterrâneo',
+                    tagline: 'Túnel urbano com trilhos, vigas e luzes de estação',
+                    bgCss: 'radial-gradient(circle at 50% 25%, #172554 0%, #070b14 60%, #03050a 100%)',
+                    fogColor: 0x070b14,
+                    fogNear: 22,
+                    fogFar: 95,
+                    hemiSky: 0x60a5fa,
+                    hemiGround: 0x0f172a,
+                    hemiIntensity: 0.9,
+                    dirColor: 0xfef08a,
+                    dirIntensity: 1.25,
+                    trackColor: 0x1e293b,
+                    railColor: 0xf59e0b,
+                    trimColor: 0x38bdf8,
+                    sceneryColor: 0x0f172a,
+                    sceneryAccent: 0xfbbf24,
+                    speedMult: 1.05
+                },
+                {
+                    id: 'SUNSET_HIGHWAY',
+                    name: 'Rodovia do Pôr do Sol',
+                    tagline: 'Asfalto litorâneo dourado ao entardecer',
+                    bgCss: 'radial-gradient(circle at 50% 18%, #7c2d12 0%, #271226 52%, #090714 100%)',
+                    fogColor: 0x271226,
+                    fogNear: 28,
+                    fogFar: 115,
+                    hemiSky: 0xfdba74,
+                    hemiGround: 0x31102f,
+                    hemiIntensity: 1.05,
+                    dirColor: 0xffedd5,
+                    dirIntensity: 1.4,
+                    trackColor: 0x1f1d2b,
+                    railColor: 0xf97316,
+                    trimColor: 0xf43f5e,
+                    sceneryColor: 0x3b1d2a,
+                    sceneryAccent: 0xfb923c,
+                    speedMult: 1.02
+                },
+                {
+                    id: 'FROST_FJORD',
+                    name: 'Fiorde Glacial',
+                    tagline: 'Pista cristalina entre paredões de gelo e auroras',
+                    bgCss: 'radial-gradient(circle at 50% 20%, #0c4a6e 0%, #061829 58%, #020912 100%)',
+                    fogColor: 0x061829,
+                    fogNear: 26,
+                    fogFar: 108,
+                    hemiSky: 0xbae6fd,
+                    hemiGround: 0x082f49,
+                    hemiIntensity: 1.1,
+                    dirColor: 0xe0f2fe,
+                    dirIntensity: 1.3,
+                    trackColor: 0x0f2942,
+                    railColor: 0x22d3ee,
+                    trimColor: 0x7dd3fc,
+                    sceneryColor: 0x164e63,
+                    sceneryAccent: 0x67e8f9,
+                    speedMult: 1.03
+                },
+                {
+                    id: 'NEON_DISTRICT',
+                    name: 'Distrito Neon',
+                    tagline: 'Avenida cyberpunk vibrante com faixas magenta e ciano',
+                    bgCss: 'radial-gradient(circle at 50% 20%, #4a044e 0%, #130726 55%, #05020d 100%)',
+                    fogColor: 0x130726,
+                    fogNear: 25,
+                    fogFar: 105,
+                    hemiSky: 0xf0abfc,
+                    hemiGround: 0x1e1b4b,
+                    hemiIntensity: 0.95,
+                    dirColor: 0x67e8f9,
+                    dirIntensity: 1.3,
+                    trackColor: 0x131126,
+                    railColor: 0xec4899,
+                    trimColor: 0x22d3ee,
+                    sceneryColor: 0x24103a,
+                    sceneryAccent: 0xe879f9,
+                    speedMult: 1.07
+                },
+                {
+                    id: 'SANDSTONE_CANYON',
+                    name: 'Cânion de Arenito',
+                    tagline: 'Desfiladeiro desértico com rochas avermelhadas',
+                    bgCss: 'radial-gradient(circle at 50% 22%, #9a3412 0%, #2c130b 58%, #0c0604 100%)',
+                    fogColor: 0x2c130b,
+                    fogNear: 28,
+                    fogFar: 112,
+                    hemiSky: 0xfed7aa,
+                    hemiGround: 0x451a03,
+                    hemiIntensity: 1.05,
+                    dirColor: 0xfffbeb,
+                    dirIntensity: 1.38,
+                    trackColor: 0x291711,
+                    railColor: 0xeab308,
+                    trimColor: 0xea580c,
+                    sceneryColor: 0x5c2614,
+                    sceneryAccent: 0xfbbf24,
+                    speedMult: 1.04
+                },
+                {
+                    id: 'JUNGLE_RUINS',
+                    name: 'Ruínas da Selva',
+                    tagline: 'Templo ancestral coberto por musgo e cristais verdes',
+                    bgCss: 'radial-gradient(circle at 50% 20%, #065f46 0%, #051f1a 58%, #020c0a 100%)',
+                    fogColor: 0x051f1a,
+                    fogNear: 25,
+                    fogFar: 105,
+                    hemiSky: 0x6ee7b7,
+                    hemiGround: 0x064e3b,
+                    hemiIntensity: 1.0,
+                    dirColor: 0xd1fae5,
+                    dirIntensity: 1.25,
+                    trackColor: 0x112922,
+                    railColor: 0x34d399,
+                    trimColor: 0xa3e635,
+                    sceneryColor: 0x0f3b2e,
+                    sceneryAccent: 0x4ade80,
+                    speedMult: 1.02
+                },
+                {
+                    id: 'VOLCANIC_CORE',
+                    name: 'Núcleo Vulcânico',
+                    tagline: 'Passarela sobre magma incandescente e brasas',
+                    bgCss: 'radial-gradient(circle at 50% 20%, #7f1d1d 0%, #1c0707 58%, #070202 100%)',
+                    fogColor: 0x1c0707,
+                    fogNear: 24,
+                    fogFar: 102,
+                    hemiSky: 0xfca5a5,
+                    hemiGround: 0x450a0a,
+                    hemiIntensity: 0.95,
+                    dirColor: 0xffedd5,
+                    dirIntensity: 1.4,
+                    trackColor: 0x1c1012,
+                    railColor: 0xef4444,
+                    trimColor: 0xf97316,
+                    sceneryColor: 0x331114,
+                    sceneryAccent: 0xf97316,
+                    speedMult: 1.1
+                }
+            ];
+
+            // 2. GAME STATE & CONFIGURATION
+            const LANE_WIDTH = 2.6;
+            const LANES = [-1, 0, 1];
+            const NO_COIN_HITBOX_RADIUS = 0.14;
+            const NORMAL_COIN_HITBOX_RADIUS = 0.78;
+
+            const state = {
+                mode: 'NORMAL',
+                status: 'MENU',
+                isPaused: false,
+                score: 0,
+                coins: 0,
+                distance: 0,
+                elapsedTime: 0,
+                speed: 18,
+                baseSpeed: 18,
+                maxLives: 3,
+                lives: 3,
+                isStumbling: false,
+                stumbleTimer: 0,
+                stumbleDuration: 0.65,
+                invulnTimer: 0,
+                invulnDuration: 2.1,
+                hitStopTimer: 0,
+                deathTimer: 0,
+                deathDuration: 1.35,
+                deathReason: 'obstacle',
+                targetLane: 0,
+                currentLaneX: 0,
+                playerY: 0,
+                playerVelY: 0,
+                gravity: 34,
+                jumpForce: 13.2,
+                isJumping: false,
+                isSliding: false,
+                slideTimer: 0,
+                slideDuration: 0.65,
+                showNoCoinHitbox: false,
+                selectedCharId: 1,
+                selectedMapId: 'AETHER_CITY',
+                rosterFilter: 'ALL',
+                rosterSearch: '',
+                custom: {
+                    capeStyle: 'ROYAL',
+                    capeColor: '#ef4444',
+                    auraColor: '#38bdf8',
+                    auraSize: 1.15,
+                    auraIntensity: 0.8
+                }
+            };
+
+            function getCharacterById(id) {
+                return CHARACTERS_50.find((c) => c.id === id) || CHARACTERS_50[0];
+            }
+
+            function getMapById(id) {
+                return PLAYABLE_MAPS.find((m) => m.id === id) || PLAYABLE_MAPS[0];
+            }
+
+            function formatRunTime(seconds) {
+                const totalSec = Math.max(0, Math.floor(seconds));
+                const mins = Math.floor(totalSec / 60);
+                const secs = totalSec % 60;
+                return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+            }
+
+            function loadSavedPrefs() {
+                try {
+                    const savedBest = Number(localStorage.getItem('aether_runner_best_v1') || '0');
+                    const savedMode = localStorage.getItem('aether_runner_mode_v1');
+                    const savedCharId = Number(localStorage.getItem('aether_runner_char_v1') || '1');
+                    const savedMapId = localStorage.getItem('aether_runner_map_v1') || 'AETHER_CITY';
+                    const savedCustom = JSON.parse(localStorage.getItem('aether_runner_custom_v1') || 'null');
+                    const savedHitbox = localStorage.getItem('aether_runner_nocoin_hb_v1') === '1';
+
+                    state.bestScore = Number.isFinite(savedBest) ? savedBest : 0;
+                    if (savedMode === 'NORMAL' || savedMode === 'NO_COIN') {
+                        state.mode = savedMode;
+                    }
+                    if (Number.isFinite(savedCharId) && savedCharId >= 1 && savedCharId <= CHARACTERS_50.length) {
+                        state.selectedCharId = savedCharId;
+                    }
+                    if (PLAYABLE_MAPS.some((m) => m.id === savedMapId)) {
+                        state.selectedMapId = savedMapId;
+                    }
+                    if (savedCustom && typeof savedCustom === 'object') {
+                        state.custom = Object.assign({}, state.custom, savedCustom);
+                        if (!['ROYAL', 'SPECTRAL', 'CYBER', 'NONE'].includes(state.custom.capeStyle)) state.custom.capeStyle = 'ROYAL';
+                        if (!/^#[0-9a-f]{6}$/i.test(state.custom.capeColor)) state.custom.capeColor = '#ef4444';
+                        if (!/^#[0-9a-f]{6}$/i.test(state.custom.auraColor)) state.custom.auraColor = '#38bdf8';
+                        state.custom.auraSize = THREE.MathUtils.clamp(Number(state.custom.auraSize) || 1.15, 0.4, 2.2);
+                        state.custom.auraIntensity = THREE.MathUtils.clamp(Number(state.custom.auraIntensity) || 0, 0, 1);
+                    }
+                    state.showNoCoinHitbox = savedHitbox;
+                } catch (err) {
+                    state.bestScore = state.bestScore || 0;
+                }
+            }
+
+            function savePrefs() {
+                try {
+                    localStorage.setItem('aether_runner_best_v1', String(state.bestScore || 0));
+                    localStorage.setItem('aether_runner_mode_v1', state.mode);
+                    localStorage.setItem('aether_runner_char_v1', String(state.selectedCharId));
+                    localStorage.setItem('aether_runner_map_v1', state.selectedMapId);
+                    localStorage.setItem('aether_runner_custom_v1', JSON.stringify(state.custom));
+                    localStorage.setItem('aether_runner_nocoin_hb_v1', state.showNoCoinHitbox ? '1' : '0');
+                } catch (err) {
+                    // Ignora indisponibilidade de storage no preview
+                }
+            }
+
+            // 3. SYNTHESIZED SOUND EFFECTS (WEB AUDIO)
+            const sfx = {
+                ctx: null,
+                timers: [],
+                clearTimers() {
+                    while (this.timers.length > 0) {
+                        clearTimeout(this.timers.pop());
+                    }
+                },
+                init() {
+                    try {
+                        if (!this.ctx) {
+                            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                            if (AudioCtx) this.ctx = new AudioCtx();
+                        }
+                        if (this.ctx && this.ctx.state === 'suspended') {
+                            this.ctx.resume().catch(() => {});
+                        }
+                    } catch (e) {}
+                },
+                playTone(freq, endFreq, duration, type, gainVal) {
+                    try {
+                        if (!this.ctx) return;
+                        const now = this.ctx.currentTime;
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = type || 'sine';
+                        osc.frequency.setValueAtTime(freq, now);
+                        if (endFreq !== null) {
+                            osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + duration);
+                        }
+                        gain.gain.setValueAtTime(gainVal || 0.12, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + duration);
+                    } catch (e) {}
+                },
+                jump() { this.playTone(250, 540, 0.16, 'triangle', 0.12); },
+                slide() { this.playTone(320, 140, 0.14, 'sine', 0.1); },
+                lane() { this.playTone(420, 520, 0.06, 'sine', 0.05); },
+                coin() { this.playTone(880, 1320, 0.11, 'sine', 0.11); },
+                heal() {
+                    this.playTone(523.25, 783.99, 0.14, 'triangle', 0.12);
+                    this.timers.push(setTimeout(() => this.playTone(783.99, 1046.5, 0.18, 'sine', 0.12), 70));
+                },
+                stumble() {
+                    this.playTone(230, 85, 0.24, 'sawtooth', 0.16);
+                    this.timers.push(setTimeout(() => this.playTone(135, 65, 0.18, 'triangle', 0.14), 85));
+                },
+                die() {
+                    this.playTone(190, 48, 0.45, 'sawtooth', 0.18);
+                    this.timers.push(setTimeout(() => this.playTone(110, 36, 0.5, 'triangle', 0.16), 120));
+                }
+            };
+
+            // 4. THREE.JS SCENE, CAMERA & RENDERER
+            const gameShell = document.getElementById('game-shell');
+            const container = document.getElementById('canvas-wrap');
+            const scene = new THREE.Scene();
+            scene.fog = new THREE.Fog(0x090d1f, 28, 112);
+
+            const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 180);
+            camera.position.set(0, 4.2, 8.0);
+            camera.lookAt(0, 1.4, -6);
+
+            const renderer = new THREE.WebGLRenderer({
+                antialias: false,
+                alpha: false,
+                powerPreference: 'default',
+                stencil: false,
+                depth: true
+            });
+            renderer.setClearColor(0x090d1f, 1);
+            renderer.shadowMap.enabled = false;
+            container.appendChild(renderer.domElement);
+
+            renderer.domElement.addEventListener('webglcontextlost', (e) => {
+                e.preventDefault();
+                state.isPaused = true;
+            }, false);
+
+            renderer.domElement.addEventListener('webglcontextrestored', () => {
+                updateRendererSize();
+                if (state.status === 'PLAYING') {
+                    document.getElementById('pause-modal')?.classList.remove('hidden-screen');
+                }
+            }, false);
+
+            let lastW = 0;
+            let lastH = 0;
+            function updateRendererSize() {
+                const w = Math.max(1, Math.floor(container.clientWidth || window.innerWidth || 800));
+                const h = Math.max(1, Math.floor(container.clientHeight || window.innerHeight || 600));
+                if (w === lastW && h === lastH) return;
+                lastW = w;
+                lastH = h;
+                camera.aspect = w / h;
+                camera.updateProjectionMatrix();
+                renderer.setPixelRatio(1);
+                renderer.setSize(w, h, false);
+            }
+
+            updateRendererSize();
+
+            // Lighting (lightweight hemisphere + directional only — zero dynamic PointLight overhead)
+            const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e1b4b, 1.05);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0xffffff, 1.35);
+            dirLight.position.set(8, 16, 10);
+            dirLight.castShadow = false;
+            scene.add(dirLight);
+
+            // Track & Environment Scenery
+            const trackGroup = new THREE.Group();
+            scene.add(trackGroup);
+
+            const trackMat = new THREE.MeshStandardMaterial({
+                color: 0x111827,
+                roughness: 0.45,
+                metalness: 0.35
+            });
+            const roadBase = new THREE.Mesh(new THREE.BoxGeometry(LANE_WIDTH * 3 + 2.2, 0.6, 160), trackMat);
+            roadBase.position.set(0, -0.3, -55);
+            trackGroup.add(roadBase);
+
+            const railMat = new THREE.MeshStandardMaterial({
+                color: 0x38bdf8,
+                emissive: 0x0284c7,
+                emissiveIntensity: 0.55,
+                roughness: 0.25,
+                metalness: 0.6
+            });
+            [-1, 1].forEach((side) => {
+                const rail = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 160), railMat);
+                rail.position.set(side * (LANE_WIDTH * 1.5 + 0.85), 0.12, -55);
+                trackGroup.add(rail);
+            });
+
+            const dividerMat = new THREE.MeshStandardMaterial({
+                color: 0x6366f1,
+                emissive: 0x4338ca,
+                emissiveIntensity: 0.35
+            });
+            const laneStripes = [];
+            [-0.5, 0.5].forEach((laneBoundary) => {
+                for (let i = 0; i < 24; i++) {
+                    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 2.2), dividerMat);
+                    stripe.position.set(laneBoundary * LANE_WIDTH, 0.02, 6.5 - i * 6.5);
+                    trackGroup.add(stripe);
+                    laneStripes.push(stripe);
+                }
+            });
+
+            const sceneryGroup = new THREE.Group();
+            scene.add(sceneryGroup);
+            const sceneryPillars = [];
+            const sceneryMat = new THREE.MeshStandardMaterial({
+                color: 0x1e293b,
+                roughness: 0.65,
+                metalness: 0.25
+            });
+            const sceneryBeaconMat = new THREE.MeshStandardMaterial({
+                color: 0x38bdf8,
+                emissive: 0x0284c7,
+                emissiveIntensity: 0.55
+            });
+
+            for (let i = 0; i < 22; i++) {
+                [-1, 1].forEach((side) => {
+                    const h = 4 + ((i * 7 + (side > 0 ? 3 : 0)) % 14);
+                    const w = 1.6 + ((i * 3) % 2);
+                    const pillar = new THREE.Mesh(new THREE.BoxGeometry(w, h, w), sceneryMat);
+                    const zPos = -i * 7.5;
+                    pillar.position.set(side * (9.5 + (i % 3) * 1.8), h * 0.5 - 2.5, zPos);
+                    sceneryGroup.add(pillar);
+
+                    const beacon = new THREE.Mesh(new THREE.BoxGeometry(w * 0.65, 0.22, w * 0.65), sceneryBeaconMat);
+                    beacon.position.set(pillar.position.x, pillar.position.y + h * 0.5 - 0.35, zPos);
+                    sceneryGroup.add(beacon);
+
+                    sceneryPillars.push({ pillar, beacon, baseH: h, side, index: i });
+                });
+            }
+
+            function applyPlayableMap(mapId) {
+                const mapCfg = getMapById(mapId);
+                state.selectedMapId = mapCfg.id;
+                if (gameShell) {
+                    gameShell.style.background = mapCfg.bgCss;
+                }
+                renderer.setClearColor(mapCfg.fogColor, 1);
+                scene.fog = new THREE.Fog(mapCfg.fogColor, mapCfg.fogNear, mapCfg.fogFar);
+                hemiLight.color.setHex(mapCfg.hemiSky);
+                hemiLight.groundColor.setHex(mapCfg.hemiGround);
+                hemiLight.intensity = mapCfg.hemiIntensity;
+                dirLight.color.setHex(mapCfg.dirColor);
+                dirLight.intensity = mapCfg.dirIntensity;
+
+                trackMat.color.setHex(mapCfg.trackColor);
+                railMat.color.setHex(mapCfg.railColor);
+                railMat.emissive.setHex(mapCfg.railColor);
+                dividerMat.color.setHex(mapCfg.trimColor);
+                dividerMat.emissive.setHex(mapCfg.trimColor);
+                sceneryMat.color.setHex(mapCfg.sceneryColor);
+                sceneryBeaconMat.color.setHex(mapCfg.sceneryAccent);
+                sceneryBeaconMat.emissive.setHex(mapCfg.sceneryAccent);
+
+                const mapNameEl = document.getElementById('hud-map-name');
+                const mapDescEl = document.getElementById('selected-map-desc');
+                const mapSelectEl = document.getElementById('map-select');
+                const quickMapSelectEl = document.getElementById('quick-map-select');
+                if (mapNameEl) mapNameEl.textContent = mapCfg.name;
+                if (mapDescEl) mapDescEl.textContent = `${mapCfg.tagline} • Ritmo ${Math.round(mapCfg.speedMult * 100)}%`;
+                if (mapSelectEl && mapSelectEl.value !== mapCfg.id) mapSelectEl.value = mapCfg.id;
+                if (quickMapSelectEl && quickMapSelectEl.value !== mapCfg.id) quickMapSelectEl.value = mapCfg.id;
+            }
+
+            // Articulated Humanoid Player + Cape + Aura
+            const playerRoot = new THREE.Group();
+            scene.add(playerRoot);
+
+            const playerRig = new THREE.Group();
+            playerRoot.add(playerRig);
+
+            const bodyPivot = new THREE.Group();
+            bodyPivot.position.y = 1.02;
+            playerRig.add(bodyPivot);
+
+            const suitMat = new THREE.MeshStandardMaterial({
+                color: 0x38bdf8,
+                roughness: 0.35,
+                metalness: 0.25
+            });
+            const accentMat = new THREE.MeshStandardMaterial({
+                color: 0xf8fafc,
+                roughness: 0.3,
+                metalness: 0.4
+            });
+            const visorMat = new THREE.MeshStandardMaterial({
+                color: 0x0f172a,
+                emissive: 0x38bdf8,
+                emissiveIntensity: 0.75,
+                roughness: 0.15,
+                metalness: 0.8
+            });
+
+            // Lean torso
+            const torso = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.72, 0.27), suitMat);
+            torso.position.y = 0.34;
+            bodyPivot.add(torso);
+
+            const chestCore = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.29), accentMat);
+            chestCore.position.set(0, 0.4, 0.01);
+            bodyPivot.add(chestCore);
+
+            // Head & Crest/Halo/Visor/Horns
+            const headGroup = new THREE.Group();
+            headGroup.position.set(0, 0.86, 0.02);
+            bodyPivot.add(headGroup);
+
+            const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.34), suitMat);
+            head.position.y = 0;
+            headGroup.add(head);
+
+            const visor = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.13, 0.08), visorMat);
+            visor.position.set(0, 0.02, 0.16);
+            headGroup.add(visor);
+
+            const crestMesh = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.22, 0.32), accentMat);
+            crestMesh.position.set(0, 0.24, -0.02);
+            headGroup.add(crestMesh);
+
+            const haloMesh = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.032, 10, 24), accentMat);
+            haloMesh.position.set(0, 0.34, -0.06);
+            haloMesh.rotation.x = Math.PI * 0.35;
+            headGroup.add(haloMesh);
+
+            const hornLeft = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.24, 6), accentMat);
+            hornLeft.position.set(-0.2, 0.22, 0.02);
+            hornLeft.rotation.z = 0.35;
+            headGroup.add(hornLeft);
+
+            const hornRight = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.24, 6), accentMat);
+            hornRight.position.set(0.2, 0.22, 0.02);
+            hornRight.rotation.z = -0.35;
+            headGroup.add(hornRight);
+
+            function setHeadGearType(type) {
+                crestMesh.visible = type === 'crest';
+                haloMesh.visible = type === 'halo';
+                hornLeft.visible = type === 'horns';
+                hornRight.visible = type === 'horns';
+            }
+
+            // Slim Arms
+            function createArm(side) {
+                const shoulder = new THREE.Group();
+                shoulder.position.set(side * 0.36, 0.64, 0);
+
+                const pauldron = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.22), accentMat);
+                pauldron.position.y = -0.02;
+                shoulder.add(pauldron);
+
+                const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.32, 0.14), suitMat);
+                upperArm.position.y = -0.18;
+                shoulder.add(upperArm);
+
+                const elbow = new THREE.Group();
+                elbow.position.y = -0.34;
+                shoulder.add(elbow);
+
+                const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.3, 0.125), accentMat);
+                forearm.position.y = -0.15;
+                elbow.add(forearm);
+
+                const hand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.13), suitMat);
+                hand.position.y = -0.32;
+                elbow.add(hand);
+
+                return { shoulder, elbow };
+            }
+
+            const leftArm = createArm(-1);
+            const rightArm = createArm(1);
+            bodyPivot.add(leftArm.shoulder);
+            bodyPivot.add(rightArm.shoulder);
+
+            // Slim Legs
+            function createLeg(side) {
+                const hip = new THREE.Group();
+                hip.position.set(side * 0.15, 0, 0);
+
+                const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.44, 0.18), suitMat);
+                thigh.position.y = -0.22;
+                hip.add(thigh);
+
+                const knee = new THREE.Group();
+                knee.position.y = -0.44;
+                hip.add(knee);
+
+                const shin = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.42, 0.16), accentMat);
+                shin.position.y = -0.21;
+                knee.add(shin);
+
+                const foot = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.13, 0.31), suitMat);
+                foot.position.set(0, -0.44, 0.06);
+                knee.add(foot);
+
+                return { hip, knee };
+            }
+
+            const leftLeg = createLeg(-1);
+            const rightLeg = createLeg(1);
+            bodyPivot.add(leftLeg.hip);
+            bodyPivot.add(rightLeg.hip);
+
+            // Invulnerability Shield Mesh
+            const invulnShieldMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.24,
+                wireframe: true
+            });
+            const invulnShieldMesh = new THREE.Mesh(new THREE.SphereGeometry(1.18, 16, 14), invulnShieldMat);
+            invulnShieldMesh.position.y = 1.05;
+            invulnShieldMesh.visible = false;
+            playerRig.add(invulnShieldMesh);
+
+            // Dynamic Cape Mesh (optimized 4x5 grid for low GPU buffer upload)
+            const CAPE_SEGS_X = 4;
+            const CAPE_SEGS_Y = 5;
+            const capeGeo = new THREE.PlaneGeometry(0.76, 1.25, CAPE_SEGS_X, CAPE_SEGS_Y);
+            capeGeo.translate(0, -0.625, 0);
+            const capeBasePos = new Float32Array(capeGeo.attributes.position.array);
+
+            const capeMat = new THREE.MeshStandardMaterial({
+                color: 0xef4444,
+                emissive: 0x450a0a,
+                emissiveIntensity: 0.25,
+                roughness: 0.5,
+                metalness: 0.15,
+                side: THREE.DoubleSide
+            });
+            const capeMesh = new THREE.Mesh(capeGeo, capeMat);
+            capeMesh.position.set(0, 0.66, -0.15);
+            bodyPivot.add(capeMesh);
+
+            // Adjustable Energy Aura
+            const auraGroup = new THREE.Group();
+            auraGroup.position.set(0, 1.05, 0);
+            playerRig.add(auraGroup);
+
+            const auraInnerMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.22,
+                depthWrite: false
+            });
+            const auraInnerMesh = new THREE.Mesh(new THREE.SphereGeometry(0.92, 20, 16), auraInnerMat);
+            auraGroup.add(auraInnerMesh);
+
+            const auraOuterMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.12,
+                wireframe: true,
+                depthWrite: false
+            });
+            const auraOuterMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(1.18, 1), auraOuterMat);
+            auraGroup.add(auraOuterMesh);
+
+            const auraRingMat = new THREE.MeshBasicMaterial({
+                color: 0x38bdf8,
+                transparent: true,
+                opacity: 0.45,
+                side: THREE.DoubleSide,
+                depthWrite: false
+            });
+            const auraRingMesh = new THREE.Mesh(new THREE.RingGeometry(0.65, 0.92, 28), auraRingMat);
+            auraRingMesh.rotation.x = Math.PI / 2;
+            auraRingMesh.position.y = -0.98;
+            auraGroup.add(auraRingMesh);
+
+            const auraMotes = [];
+            const moteGeo = new THREE.OctahedronGeometry(0.075, 0);
+            for (let i = 0; i < 6; i++) {
+                const moteMat = new THREE.MeshBasicMaterial({
+                    color: 0x38bdf8,
+                    transparent: true,
+                    opacity: 0.85
+                });
+                const mote = new THREE.Mesh(moteGeo, moteMat);
+                const angle = (i / 6) * Math.PI * 2;
+                const radius = 0.95 + (i % 3) * 0.18;
+                mote.userData = {
+                    angle,
+                    radius,
+                    speed: 1.6 + (i % 4) * 0.45,
+                    yOffset: ((i % 5) - 2) * 0.28,
+                    mat: moteMat
+                };
+                auraGroup.add(mote);
+                auraMotes.push(mote);
+            }
+
+            function applyCharacterPreset(charId, overrideCustom) {
+                const ch = getCharacterById(charId);
+                state.selectedCharId = ch.id;
+
+                suitMat.color.set(ch.suitColor);
+                visorMat.emissive.set(ch.auraColor);
+                setHeadGearType(ch.headGear);
+
+                if (overrideCustom) {
+                    state.custom.capeStyle = ch.capeStyle;
+                    state.custom.capeColor = ch.capeColor;
+                    state.custom.auraColor = ch.auraColor;
+                    state.custom.auraSize = ch.auraSize;
+                    state.custom.auraIntensity = ch.auraIntensity;
+                }
+
+                applyCustomizationToVisuals();
+                savePrefs();
+            }
+
+            function applyCustomizationToVisuals() {
+                const { capeStyle, capeColor, auraColor, auraSize, auraIntensity } = state.custom;
+
+                if (capeStyle === 'NONE') {
+                    capeMesh.visible = false;
+                } else {
+                    capeMesh.visible = true;
+                    capeMat.color.set(capeColor);
+                    if (capeStyle === 'CYBER') {
+                        capeMat.emissive.set(capeColor);
+                        capeMat.emissiveIntensity = 0.55;
+                        capeMat.roughness = 0.2;
+                        capeMat.metalness = 0.6;
+                    } else if (capeStyle === 'SPECTRAL') {
+                        capeMat.emissive.set(auraColor);
+                        capeMat.emissiveIntensity = 0.35;
+                        capeMat.roughness = 0.65;
+                        capeMat.metalness = 0.05;
+                    } else {
+                        capeMat.emissive.set(capeColor);
+                        capeMat.emissiveIntensity = 0.18;
+                        capeMat.roughness = 0.48;
+                        capeMat.metalness = 0.15;
+                    }
+                }
+
+                auraInnerMat.color.set(auraColor);
+                auraOuterMat.color.set(auraColor);
+                auraRingMat.color.set(auraColor);
+
+                auraInnerMesh.scale.setScalar(auraSize);
+                auraOuterMesh.scale.setScalar(auraSize);
+                auraRingMesh.scale.setScalar(Math.max(0.5, auraSize * 0.95));
+
+                auraInnerMat.opacity = Math.min(0.65, 0.28 * auraIntensity);
+                auraOuterMat.opacity = Math.min(0.55, 0.22 * auraIntensity);
+                auraRingMat.opacity = Math.min(0.8, 0.55 * auraIntensity);
+
+                auraMotes.forEach((m) => {
+                    m.userData.mat.color.set(auraColor);
+                    m.userData.mat.opacity = Math.min(1, auraIntensity * 0.95);
+                    m.visible = auraIntensity > 0.02;
+                });
+
+                const ch = getCharacterById(state.selectedCharId);
+                const badgeEl = document.getElementById('preview-char-badge');
+                const hudCharEl = document.getElementById('hud-char-name');
+                const summaryEl = document.getElementById('selected-char-summary');
+                if (badgeEl) badgeEl.textContent = `#${ch.code} • ${ch.name}`;
+                if (hudCharEl) hudCharEl.textContent = `#${ch.code} ${ch.name}`;
+                if (summaryEl) {
+                    const capeLabel = capeStyle === 'NONE' ? 'Sem Capa' : capeStyle;
+                    summaryEl.textContent = `#${ch.code} ${ch.name} • ${ch.title} • Capa ${capeLabel}`;
+                }
+            }
+
+            let lastCapeUpdate = 0;
+            function updateCapePhysics(time, speedFactor) {
+                if (!capeMesh.visible) return;
+                if (time - lastCapeUpdate < 0.032) return;
+                lastCapeUpdate = time;
+
+                const pos = capeGeo.attributes.position;
+                const isSpectral = state.custom.capeStyle === 'SPECTRAL';
+                const isCyber = state.custom.capeStyle === 'CYBER';
+
+                for (let i = 0; i < pos.count; i++) {
+                    const bx = capeBasePos[i * 3];
+                    const by = capeBasePos[i * 3 + 1];
+                    const bz = capeBasePos[i * 3 + 2];
+
+                    const depthRatio = Math.min(1, Math.abs(by) / 1.25);
+                    let flutterZ = -depthRatio * (0.35 + speedFactor * 0.28);
+                    flutterZ += Math.sin(time * (8 + speedFactor * 3) - depthRatio * 5.2 + bx * 2.5) * (0.08 + depthRatio * 0.16);
+
+                    let xOffset = bx * (1 + depthRatio * (isSpectral ? 0.35 : 0.15));
+                    if (isSpectral && depthRatio > 0.55) {
+                        xOffset += Math.sin(time * 10 + bx * 12) * 0.06 * depthRatio;
+                    }
+                    if (isCyber) {
+                        flutterZ -= depthRatio * 0.12;
+                    }
+
+                    pos.setXYZ(i, xOffset, by, bz + flutterZ);
+                }
+                pos.needsUpdate = true;
+            }
+
+            function updateAuraAnimation(time) {
+                const pulse = 1 + Math.sin(time * 5.5) * 0.06;
+                const s = state.custom.auraSize * pulse;
+                auraInnerMesh.scale.setScalar(s);
+                auraOuterMesh.scale.setScalar(s * 1.03);
+                auraOuterMesh.rotation.y = time * 1.1;
+                auraOuterMesh.rotation.x = time * 0.65;
+                auraRingMesh.rotation.z = time * 0.8;
+
+                auraMotes.forEach((m, idx) => {
+                    const d = m.userData;
+                    const a = d.angle + time * d.speed;
+                    const r = d.radius * Math.max(0.55, state.custom.auraSize * 0.9);
+                    m.position.set(
+                        Math.cos(a) * r,
+                        d.yOffset + Math.sin(time * 3.5 + idx) * 0.16,
+                        Math.sin(a) * r
+                    );
+                    m.rotation.y = time * 3;
+                });
+            }
+
+            // 5. SHARED GEOMETRIES & ZERO-ALLOCATION OBJECT POOLS
+            const obstacles = [];
+            const coins = [];
+            const healPickups = [];
+
+            const sharedGeos = {
+                coneBase: new THREE.BoxGeometry(0.95, 0.12, 0.95),
+                coneBody: new THREE.ConeGeometry(0.42, 1.15, 8),
+                coneStripe: new THREE.CylinderGeometry(0.24, 0.31, 0.24, 8),
+                trainHull: new THREE.BoxGeometry(1.92, 2.35, 7.4),
+                trainRoof: new THREE.BoxGeometry(1.68, 0.16, 7.1),
+                trainNoseStripe: new THREE.BoxGeometry(1.96, 0.24, 0.12),
+                trainWindshield: new THREE.BoxGeometry(1.48, 0.62, 0.08),
+                barrierPost: new THREE.BoxGeometry(0.18, 1.05, 0.22),
+                barrierBoard: new THREE.BoxGeometry(1.9, 0.48, 0.26),
+                gatePost: new THREE.BoxGeometry(0.18, 2.55, 0.22),
+                gateBeam: new THREE.BoxGeometry(2.14, 0.78, 0.34),
+                gateTrim: new THREE.BoxGeometry(2.18, 0.16, 0.38),
+                coinDisc: new THREE.CylinderGeometry(0.42, 0.42, 0.11, 12),
+                coinHitbox: new THREE.SphereGeometry(NO_COIN_HITBOX_RADIUS, 6, 6),
+                healOrb: new THREE.OctahedronGeometry(0.38, 0)
+            };
+            sharedGeos.coinDisc.rotateX(Math.PI / 2);
+
+            const coneOrangeMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4 });
+            const coneReflectMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x475569, emissiveIntensity: 0.25, roughness: 0.2 });
+            const coneBaseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7 });
+
+            const trainBodyMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.35, metalness: 0.45 });
+            const trainStripeMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.2 });
+            const trainWindowMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x7dd3fc, emissiveIntensity: 0.45, roughness: 0.15, metalness: 0.8 });
+
+            const barrierRedMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 });
+            const gatePostMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.3 });
+
+            function createRealObstacleMesh(type) {
+                const group = new THREE.Group();
+
+                if (type === 'CONE') {
+                    const base = new THREE.Mesh(sharedGeos.coneBase, coneBaseMat);
+                    base.position.y = 0.06;
+                    group.add(base);
+
+                    const body = new THREE.Mesh(sharedGeos.coneBody, coneOrangeMat);
+                    body.position.y = 0.68;
+                    group.add(body);
+
+                    const stripe = new THREE.Mesh(sharedGeos.coneStripe, coneReflectMat);
+                    stripe.position.y = 0.66;
+                    group.add(stripe);
+                } else if (type === 'TRAIN') {
+                    const length = 7.4;
+                    const hull = new THREE.Mesh(sharedGeos.trainHull, trainBodyMat);
+                    hull.position.y = 1.18;
+                    group.add(hull);
+
+                    const roof = new THREE.Mesh(sharedGeos.trainRoof, coneBaseMat);
+                    roof.position.y = 2.42;
+                    group.add(roof);
+
+                    const noseStripe = new THREE.Mesh(sharedGeos.trainNoseStripe, trainStripeMat);
+                    noseStripe.position.set(0, 0.62, length * 0.5 + 0.02);
+                    group.add(noseStripe);
+
+                    const windshield = new THREE.Mesh(sharedGeos.trainWindshield, trainWindowMat);
+                    windshield.position.set(0, 1.56, length * 0.5 + 0.02);
+                    group.add(windshield);
+                } else if (type === 'BARRIER') {
+                    const leftLeg = new THREE.Mesh(sharedGeos.barrierPost, gatePostMat);
+                    leftLeg.position.set(-0.85, 0.525, 0);
+                    group.add(leftLeg);
+
+                    const rightLeg = new THREE.Mesh(sharedGeos.barrierPost, gatePostMat);
+                    rightLeg.position.set(0.85, 0.525, 0);
+                    group.add(rightLeg);
+
+                    const board = new THREE.Mesh(sharedGeos.barrierBoard, barrierRedMat);
+                    board.position.set(0, 0.56, 0);
+                    group.add(board);
+
+                    const trim = new THREE.Mesh(sharedGeos.trainNoseStripe, coneReflectMat);
+                    trim.position.set(0, 0.56, 0.14);
+                    group.add(trim);
+                } else {
+                    const leftPost = new THREE.Mesh(sharedGeos.gatePost, gatePostMat);
+                    leftPost.position.set(-0.96, 1.275, 0);
+                    group.add(leftPost);
+
+                    const rightPost = new THREE.Mesh(sharedGeos.gatePost, gatePostMat);
+                    rightPost.position.set(0.96, 1.275, 0);
+                    group.add(rightPost);
+
+                    const beam = new THREE.Mesh(sharedGeos.gateBeam, barrierRedMat);
+                    beam.position.set(0, 1.56, 0);
+                    group.add(beam);
+
+                    const trim = new THREE.Mesh(sharedGeos.gateTrim, trainStripeMat);
+                    trim.position.set(0, 1.18, 0);
+                    group.add(trim);
+                }
+
+                return group;
+            }
+
+            const coinOuterMat = new THREE.MeshStandardMaterial({
+                color: 0xfbbf24,
+                emissive: 0xd97706,
+                emissiveIntensity: 0.48,
+                metalness: 0.72,
+                roughness: 0.22
+            });
+            const noCoinHitboxMat = new THREE.MeshBasicMaterial({
+                color: 0xffffff,
+                transparent: true,
+                opacity: 0.95
+            });
+
+            function createCoinEntity(laneIndex, xOffset, yPos, zPos) {
+                const laneX = LANES[laneIndex] * LANE_WIDTH + (xOffset || 0);
+                const disc = new THREE.Mesh(sharedGeos.coinDisc, coinOuterMat);
+                disc.position.set(laneX, yPos, zPos);
+
+                const hbVisual = new THREE.Mesh(sharedGeos.coinHitbox, noCoinHitboxMat);
+                hbVisual.visible = state.mode === 'NO_COIN' && state.showNoCoinHitbox;
+                disc.add(hbVisual);
+
+                scene.add(disc);
+                coins.push({
+                    mesh: disc,
+                    hbVisual,
+                    x: laneX,
+                    y: yPos,
+                    z: zPos,
+                    collected: false
+                });
+            }
+            // Fixed Zero-Allocation Particle Pool (prevents WebGL shader/material churn)
+            const PARTICLE_POOL_SIZE = 24;
+            const burstGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+            const particlePool = [];
+            for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+                const mat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 1 });
+                const mesh = new THREE.Mesh(burstGeo, mat);
+                mesh.visible = false;
+                scene.add(mesh);
+                particlePool.push({
+                    mesh,
+                    mat,
+                    active: false,
+                    vx: 0,
+                    vy: 0,
+                    vz: 0,
+                    life: 0,
+                    maxLife: 0.5
+                });
+            }
+
+            function spawnBurst(x, y, z, colorHex, count) {
+                const targetCount = Math.min(10, count || 8);
+                let spawned = 0;
+                for (let i = 0; i < PARTICLE_POOL_SIZE && spawned < targetCount; i++) {
+                    const p = particlePool[i];
+                    if (p.active) continue;
+                    p.active = true;
+                    p.mat.color.set(colorHex || 0x38bdf8);
+                    p.mat.opacity = 1;
+                    p.mesh.position.set(x, y, z);
+                    p.mesh.visible = true;
+                    const angle = (spawned / targetCount) * Math.PI * 2 + Math.random() * 0.4;
+                    const spd = 2.2 + Math.random() * 4.2;
+                    p.vx = Math.cos(angle) * spd;
+                    p.vy = 1.6 + Math.random() * 3.8;
+                    p.vz = Math.sin(angle) * spd;
+                    p.life = 0.42 + Math.random() * 0.18;
+                    p.maxLife = p.life;
+                    spawned++;
+                }
+            }
+
+            function shatterObstacle(obs) {
+                if (!obs || obs.shattered) return;
+                obs.shattered = true;
+                obs.mesh.visible = false;
+                spawnBurst(obs.x, Math.min(1.6, obs.height * 0.55), obs.z, 0xf97316, 10);
+            }
+
+            function spawnObstacle(type, laneIndex, zPos) {
+                const mesh = createRealObstacleMesh(type);
+                const x = LANES[laneIndex] * LANE_WIDTH;
+                const extraSpeed = type === 'TRAIN' ? 4.8 : 0;
+                mesh.position.set(x, 0, zPos);
+                scene.add(mesh);
+
+                let halfW = 0.55;
+                let height = 1.25;
+                let halfL = 0.55;
+                let requiresSlide = false;
+
+                if (type === 'CONE') {
+                    halfW = 0.44;
+                    height = 1.15;
+                    halfL = 0.44;
+                } else if (type === 'TRAIN') {
+                    halfW = 0.94;
+                    height = 2.4;
+                    halfL = 3.7;
+                } else if (type === 'BARRIER') {
+                    halfW = 0.96;
+                    height = 1.05;
+                    halfL = 0.36;
+                } else if (type === 'GATE') {
+                    halfW = 0.98;
+                    height = 2.55;
+                    halfL = 0.36;
+                    requiresSlide = true;
+                }
+
+                obstacles.push({
+                    type,
+                    mesh,
+                    x,
+                    z: zPos,
+                    halfW,
+                    height,
+                    halfL,
+                    requiresSlide,
+                    extraSpeed,
+                    shattered: false
+                });
+            }
+
+            const healOrbMat = new THREE.MeshStandardMaterial({
+                color: 0x34d399,
+                emissive: 0x059669,
+                emissiveIntensity: 0.65,
+                roughness: 0.2,
+                metalness: 0.4
+            });
+
+            function createHealPickup(laneIndex, zPos) {
+                const x = LANES[laneIndex] * LANE_WIDTH;
+                const root = new THREE.Group();
+                root.position.set(x, 1.05, zPos);
+
+                const orb = new THREE.Mesh(sharedGeos.healOrb, healOrbMat);
+                root.add(orb);
+
+                scene.add(root);
+                healPickups.push({
+                    mesh: root,
+                    orb,
+                    x,
+                    y: 1.05,
+                    z: zPos,
+                    collected: false
+                });
+            }
+
+            // Wave Pattern Spawner (Real Obstacles + Dense Coins)
+            let nextSpawnZ = -22;
+
+            function spawnWavePattern() {
+                const zBase = nextSpawnZ;
+                const patternRoll = Math.random();
+
+                if (patternRoll < 0.28) {
+                    const lane = Math.floor(Math.random() * 3);
+                    const obsType = Math.random() < 0.55 ? 'CONE' : 'BARRIER';
+                    spawnObstacle(obsType, lane, zBase);
+
+                    for (let i = 0; i < 6; i++) {
+                        const arcY = 0.95 + Math.sin((i / 5) * Math.PI) * 1.45;
+                        createCoinEntity(lane, 0, arcY, zBase + 3.2 - i * 1.35);
+                    }
+
+                    const otherLane = (lane + 1 + (Math.random() < 0.5 ? 0 : 1)) % 3;
+                    for (let k = 0; k < 5; k++) {
+                        createCoinEntity(otherLane, 0, 0.95, zBase - k * 2.1);
+                    }
+                    nextSpawnZ -= 18;
+                } else if (patternRoll < 0.52) {
+                    const lane = Math.floor(Math.random() * 3);
+                    spawnObstacle('TRAIN', lane, zBase - 4);
+
+                    const safeLanes = [0, 1, 2].filter((l) => l !== lane);
+                    safeLanes.forEach((sl, idx) => {
+                        for (let k = 0; k < 5; k++) {
+                            createCoinEntity(sl, 0, 0.95, zBase + 2 - k * 2.2 - idx * 0.6);
+                        }
+                    });
+                    nextSpawnZ -= 22;
+                } else if (patternRoll < 0.75) {
+                    const lane = Math.floor(Math.random() * 3);
+                    spawnObstacle('GATE', lane, zBase);
+
+                    for (let k = 0; k < 5; k++) {
+                        createCoinEntity(lane, 0, 0.55, zBase + 2.2 - k * 1.65);
+                    }
+                    nextSpawnZ -= 17;
+                } else {
+                    const laneA = Math.floor(Math.random() * 3);
+                    let laneB = Math.floor(Math.random() * 3);
+                    if (laneB === laneA) laneB = (laneA + 1) % 3;
+
+                    spawnObstacle(Math.random() < 0.5 ? 'CONE' : 'BARRIER', laneA, zBase);
+                    spawnObstacle('GATE', laneB, zBase - 7.5);
+
+                    const freeLane = [0, 1, 2].find((l) => l !== laneA && l !== laneB);
+                    if (freeLane !== undefined) {
+                        for (let k = 0; k < 6; k++) {
+                            createCoinEntity(freeLane, 0, 0.95, zBase + 1.5 - k * 2.1);
+                        }
+                    }
+
+                    if (state.mode === 'NORMAL' && state.lives < state.maxLives && Math.random() < 0.34) {
+                        createHealPickup(freeLane !== undefined ? freeLane : laneA, zBase - 4);
+                    }
+                    nextSpawnZ -= 21;
+                }
+            }
+
+            function clearEntities() {
+                obstacles.forEach((o) => scene.remove(o.mesh));
+                obstacles.length = 0;
+                coins.forEach((c) => scene.remove(c.mesh));
+                coins.length = 0;
+                healPickups.forEach((h) => scene.remove(h.mesh));
+                healPickups.length = 0;
+                for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+                    particlePool[i].active = false;
+                    particlePool[i].mesh.visible = false;
+                }
+                nextSpawnZ = -22;
+            }
+
+            // 6. HUD, LIVES, STUMBLE & GAME LIFECYCLE
+            function renderHeartsHUD() {
+                const heartsEl = document.getElementById('hud-hearts');
+                const livesCardEl = document.getElementById('hud-lives-card');
+                if (!heartsEl || !livesCardEl) return;
+
+                if (state.mode === 'NO_COIN') {
+                    livesCardEl.classList.add('hidden-screen');
+                    return;
+                }
+
+                livesCardEl.classList.remove('hidden-screen');
+                heartsEl.innerHTML = '';
+                for (let i = 1; i <= state.maxLives; i++) {
+                    const active = i <= state.lives;
+                    const span = document.createElement('span');
+                    span.textContent = active ? '❤' : '🖤';
+                    span.className = active
+                        ? 'text-rose-400 drop-shadow-[0_0_8px_rgba(251,113,133,0.7)] heart-pop'
+                        : 'text-slate-600 opacity-65';
+                    heartsEl.appendChild(span);
+                }
+            }
+
+            function showStatusBanner(text, tone) {
+                const banner = document.getElementById('hud-status-banner');
+                if (!banner) return;
+                banner.textContent = text;
+                banner.classList.remove('hidden-screen', 'stumble-alert');
+                banner.className = 'glass-panel rounded-xl px-3.5 py-1.5 text-xs font-extrabold tracking-wide uppercase w-fit stumble-alert';
+                if (tone === 'danger') {
+                    banner.classList.add('text-amber-200', 'border-amber-400/50');
+                } else if (tone === 'heal') {
+                    banner.classList.add('text-emerald-200', 'border-emerald-400/50');
+                } else {
+                    banner.classList.add('text-cyan-200', 'border-cyan-400/50');
+                }
+                clearTimeout(showStatusBanner._timer);
+                showStatusBanner._timer = setTimeout(() => {
+                    banner.classList.add('hidden-screen');
+                }, 1450);
+            }
+
+            function triggerStumble() {
+                if (state.status !== 'PLAYING' || state.invulnTimer > 0) return;
+                state.lives = Math.max(0, state.lives - 1);
+                renderHeartsHUD();
+                sfx.stumble();
+
+                state.isStumbling = true;
+                state.stumbleTimer = state.stumbleDuration;
+                state.invulnTimer = state.invulnDuration;
+                state.hitStopTimer = 0.055;
+                state.speed = Math.max(12.5, state.speed * 0.72);
+
+                spawnBurst(state.currentLaneX, state.playerY + 1.0, 0.2, state.custom.auraColor, 14);
+                showStatusBanner(`Tropeçou! ${state.lives} ${state.lives === 1 ? 'vida restante' : 'vidas restantes'}`, 'danger');
+            }
+
+            function resetPlayerPose() {
+                playerRoot.position.set(0, 0, 0);
+                playerRoot.rotation.set(0, 0, 0);
+                playerRig.position.set(0, 0, 0);
+                playerRig.rotation.set(0, 0, 0);
+                playerRig.visible = true;
+                bodyPivot.position.set(0, 1.02, 0);
+                bodyPivot.rotation.set(0, 0, 0);
+                headGroup.rotation.set(0, 0, 0);
+                leftArm.shoulder.rotation.set(0, 0, 0);
+                leftArm.elbow.rotation.set(0, 0, 0);
+                rightArm.shoulder.rotation.set(0, 0, 0);
+                rightArm.elbow.rotation.set(0, 0, 0);
+                leftLeg.hip.rotation.set(0, 0, 0);
+                leftLeg.knee.rotation.set(0, 0, 0);
+                rightLeg.hip.rotation.set(0, 0, 0);
+                rightLeg.knee.rotation.set(0, 0, 0);
+                invulnShieldMesh.visible = false;
+            }
+
+            function triggerGameOver(reason) {
+                if (state.status === 'GAMEOVER') return;
+                state.status = 'GAMEOVER';
+                state.isPaused = false;
+                state.isStumbling = false;
+                state.stumbleTimer = 0;
+                state.invulnTimer = 0;
+                playerRig.visible = true;
+                invulnShieldMesh.visible = false;
+                state.deathTimer = 0;
+                state.deathReason = reason || 'obstacle';
+                state.lives = 0;
+                renderHeartsHUD();
+                sfx.die();
+            }
+
+            function presentGameOverModal() {
+                if (state.status !== 'GAMEOVER') return;
+                const score = Math.floor(state.score);
+                const isNewBest = score > (state.bestScore || 0);
+                if (isNewBest) {
+                    state.bestScore = score;
+                    savePrefs();
+                }
+
+                const reasonEl = document.getElementById('gameover-reason');
+                const titleEl = document.getElementById('gameover-title');
+                const badgeEl = document.getElementById('gameover-badge');
+                if (titleEl) titleEl.textContent = state.deathReason === 'coin' ? 'Moeda coletada!' : 'Fim de corrida';
+                if (reasonEl) reasonEl.textContent = state.deathReason === 'coin'
+                    ? 'No modo No-Coin, tocar em uma moeda encerra a corrida.'
+                    : 'Você encontrou um obstáculo e não tinha mais vidas.';
+                if (badgeEl) badgeEl.textContent = isNewBest ? 'Novo recorde!' : 'Fim de corrida';
+
+                const scoreEl = document.getElementById('final-score');
+                const coinsEl = document.getElementById('final-coins');
+                const timeEl = document.getElementById('final-time');
+                if (scoreEl) scoreEl.textContent = String(score);
+                if (coinsEl) coinsEl.textContent = String(state.coins);
+                if (timeEl) timeEl.textContent = formatRunTime(state.elapsedTime);
+
+                const bestEl = document.getElementById('menu-best-score');
+                const bestModeEl = document.getElementById('menu-best-mode');
+                if (bestEl) bestEl.textContent = String(Math.floor(state.bestScore || 0));
+                if (bestModeEl) bestModeEl.textContent = state.mode === 'NO_COIN' ? 'Modo No-Coin' : 'Modo Normal';
+                document.getElementById('gameover-modal')?.classList.remove('hidden-screen');
+                document.getElementById('touch-controls')?.classList.add('hidden-screen');
+            }
+
+            // The animation loop is defined after the UI helpers.
+
+            // 7. GAMEPLAY UPDATES, COLLISIONS & PLAYER ANIMATION
+            function updateHUD() {
+                const scoreEl = document.getElementById('hud-score');
+                const timeEl = document.getElementById('hud-time');
+                const coinsEl = document.getElementById('hud-coins');
+                const coinBoxEl = document.getElementById('hud-coin-box');
+                const modeBadgeEl = document.getElementById('hud-mode-badge');
+
+                if (scoreEl) scoreEl.textContent = String(Math.floor(state.score));
+                if (timeEl) timeEl.textContent = formatRunTime(state.elapsedTime);
+
+                if (state.mode === 'NO_COIN') {
+                    if (coinBoxEl) coinBoxEl.classList.add('hidden-screen');
+                    if (modeBadgeEl) {
+                        modeBadgeEl.textContent = 'Modo No-Coin • Moeda = Morte';
+                        modeBadgeEl.className = 'glass-panel rounded-2xl px-3.5 py-2 text-xs font-extrabold tracking-wide uppercase text-red-300 border-red-400/50 nocoin-active-glow';
+                    }
+                } else {
+                    if (coinBoxEl) coinBoxEl.classList.remove('hidden-screen');
+                    if (coinsEl) coinsEl.textContent = String(state.coins);
+                    if (modeBadgeEl) {
+                        modeBadgeEl.textContent = 'Modo Normal • 3 Vidas';
+                        modeBadgeEl.className = 'glass-panel rounded-2xl px-3.5 py-2 text-xs font-extrabold tracking-wide uppercase text-cyan-200 border-cyan-400/40';
+                    }
+                }
+            }
+
+            function syncModeButtons() {
+                const normalBtn = document.getElementById('mode-normal-btn');
+                const nocoinBtn = document.getElementById('mode-nocoin-btn');
+                const hbBtn = document.getElementById('toggle-hitbox-btn');
+
+                if (normalBtn && nocoinBtn) {
+                    if (state.mode === 'NORMAL') {
+                        normalBtn.className = 'neon-btn text-left p-4 rounded-2xl border-2 border-cyan-400 bg-cyan-500/15 transition';
+                        nocoinBtn.className = 'neon-btn text-left p-4 rounded-2xl border border-slate-700/80 bg-slate-900/65 hover:border-red-400/60 transition';
+                    } else {
+                        nocoinBtn.className = 'neon-btn text-left p-4 rounded-2xl border-2 border-red-400 bg-red-500/15 nocoin-active-glow transition';
+                        normalBtn.className = 'neon-btn text-left p-4 rounded-2xl border border-slate-700/80 bg-slate-900/65 hover:border-cyan-400/60 transition';
+                    }
+                }
+
+                if (hbBtn) {
+                    if (state.showNoCoinHitbox) {
+                        hbBtn.textContent = 'Ligado (0.14u)';
+                        hbBtn.className = 'px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/25 text-amber-200 border border-amber-400/60 transition';
+                    } else {
+                        hbBtn.textContent = 'Desligado';
+                        hbBtn.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition';
+                    }
+                }
+
+                const showHb = state.mode === 'NO_COIN' && state.showNoCoinHitbox;
+                for (let i = 0; i < coins.length; i++) {
+                    if (coins[i].hbVisual) {
+                        coins[i].hbVisual.visible = showHb;
+                    }
+                }
+            }
+
+            function startGame() {
+                try {
+                    sfx.init();
+                    sfx.clearTimers();
+                    clearTimeout(showStatusBanner._timer);
+                    document.getElementById('hud-status-banner')?.classList.add('hidden-screen');
+                    document.getElementById('quick-drawer')?.classList.add('hidden-screen');
+
+                    const mapCfg = getMapById(state.selectedMapId);
+                    applyPlayableMap(mapCfg.id);
+                    applyCustomizationToVisuals();
+                    resetPlayerPose();
+                    clearEntities();
+
+                    state.status = 'PLAYING';
+                    state.isPaused = false;
+                    state.score = 0;
+                    state.coins = 0;
+                    state.distance = 0;
+                    state.elapsedTime = 0;
+                    state.baseSpeed = 18 * mapCfg.speedMult;
+                    state.speed = state.baseSpeed;
+                    state.lives = state.maxLives;
+                    state.isStumbling = false;
+                    state.stumbleTimer = 0;
+                    state.invulnTimer = 0;
+                    state.hitStopTimer = 0;
+                    state.deathTimer = 0;
+                    state.deathReason = 'obstacle';
+                    state.targetLane = 0;
+                    state.currentLaneX = 0;
+                    state.playerY = 0;
+                    state.playerVelY = 0;
+                    state.isJumping = false;
+                    state.isSliding = false;
+                    state.slideTimer = 0;
+
+                    while (nextSpawnZ > -115) {
+                        spawnWavePattern();
+                    }
+
+                    document.getElementById('start-menu')?.classList.add('hidden-screen');
+                    document.getElementById('pause-modal')?.classList.add('hidden-screen');
+                    document.getElementById('gameover-modal')?.classList.add('hidden-screen');
+                    document.getElementById('hud-top')?.classList.remove('hidden-screen');
+                    syncTouchControlsVisibility();
+
+                    renderHeartsHUD();
+                    updateHUD();
+                    syncModeButtons();
+                } catch (err) {
+                    console.error('Não foi possível iniciar o Aether Runner:', err);
+                    state.status = 'MENU';
+                    document.getElementById('start-menu')?.classList.remove('hidden-screen');
+                    showStatusBanner('Falha ao iniciar. Verifique o console do navegador.', 'danger');
+                }
+            }
+
+            window.__startAetherRunner = startGame;
+
+            function returnToMenu() {
+                sfx.clearTimers();
+                clearTimeout(showStatusBanner._timer);
+                document.getElementById('hud-status-banner')?.classList.add('hidden-screen');
+                document.getElementById('quick-drawer')?.classList.add('hidden-screen');
+
+                state.status = 'MENU';
+                state.isPaused = false;
+                state.isStumbling = false;
+                state.stumbleTimer = 0;
+                state.invulnTimer = 0;
+                state.hitStopTimer = 0;
+                clearEntities();
+                resetPlayerPose();
+                applyCustomizationToVisuals();
+
+                const bestEl = document.getElementById('menu-best-score');
+                const bestModeEl = document.getElementById('menu-best-mode');
+                if (bestEl) bestEl.textContent = String(Math.floor(state.bestScore || 0));
+                if (bestModeEl) bestModeEl.textContent = state.mode === 'NO_COIN' ? 'Modo No-Coin' : 'Modo Normal';
+
+                document.getElementById('hud-top')?.classList.add('hidden-screen');
+                document.getElementById('pause-modal')?.classList.add('hidden-screen');
+                document.getElementById('gameover-modal')?.classList.add('hidden-screen');
+                document.getElementById('touch-controls')?.classList.add('hidden-screen');
+                document.getElementById('start-menu')?.classList.remove('hidden-screen');
+            }
+
+            function togglePause() {
+                if (state.status !== 'PLAYING') return;
+                state.isPaused = !state.isPaused;
+                const pauseModal = document.getElementById('pause-modal');
+                if (state.isPaused) {
+                    pauseModal?.classList.remove('hidden-screen');
+                } else {
+                    pauseModal?.classList.add('hidden-screen');
+                    lastFrameTime = performance.now();
+                }
+            }
+
+            function syncTouchControlsVisibility() {
+                const touchEl = document.getElementById('touch-controls');
+                if (!touchEl) return;
+                const isMobile = window.innerWidth < 640 || ('ontouchstart' in window);
+                if (state.status === 'PLAYING' && !state.isPaused && isMobile) {
+                    touchEl.classList.remove('hidden-screen');
+                } else {
+                    touchEl.classList.add('hidden-screen');
+                }
+            }
+
+            function requestLaneChange(delta) {
+                if (state.status !== 'PLAYING' || state.isPaused) return;
+                const nextIdx = Math.max(0, Math.min(LANES.length - 1, state.targetLane + delta));
+                if (nextIdx !== state.targetLane) {
+                    state.targetLane = nextIdx;
+                    sfx.lane();
+                }
+            }
+
+            function requestJump() {
+                if (state.status !== 'PLAYING' || state.isPaused) return;
+                if (!state.isJumping) {
+                    state.isJumping = true;
+                    state.playerVelY = state.jumpForce;
+                    state.isSliding = false;
+                    state.slideTimer = 0;
+                    sfx.jump();
+                }
+            }
+
+            function requestSlide() {
+                if (state.status !== 'PLAYING' || state.isPaused) return;
+                if (state.isJumping) {
+                    state.playerVelY = Math.min(state.playerVelY - 9, -12);
+                }
+                state.isSliding = true;
+                state.slideTimer = state.slideDuration;
+                sfx.slide();
+            }
+
+            function updateWorldAndCollisions(dt, time) {
+                if (state.hitStopTimer > 0) {
+                    state.hitStopTimer = Math.max(0, state.hitStopTimer - dt);
+                    return;
+                }
+
+                const mapCfg = getMapById(state.selectedMapId);
+                state.elapsedTime += dt;
+                state.baseSpeed = Math.min(35, (18 + state.elapsedTime * 0.24) * mapCfg.speedMult);
+
+                if (!state.isStumbling) {
+                    const targetSpd = state.isSliding ? state.baseSpeed * 1.06 : state.baseSpeed;
+                    state.speed += (targetSpd - state.speed) * Math.min(1, dt * 6.5);
+                }
+
+                if (state.invulnTimer > 0) {
+                    state.invulnTimer = Math.max(0, state.invulnTimer - dt);
+                }
+
+                const moveDist = state.speed * dt;
+                state.distance += moveDist;
+                state.score += moveDist * 1.15;
+
+                // Scroll lane stripes seamlessly
+                for (let i = 0; i < laneStripes.length; i++) {
+                    const stripe = laneStripes[i];
+                    stripe.position.z += moveDist;
+                    if (stripe.position.z > 8.5) {
+                        stripe.position.z -= 156;
+                    }
+                }
+
+                // Scroll scenery pillars
+                for (let i = 0; i < sceneryPillars.length; i++) {
+                    const item = sceneryPillars[i];
+                    item.pillar.position.z += moveDist * 0.85;
+                    item.beacon.position.z = item.pillar.position.z;
+                    if (item.pillar.position.z > 14) {
+                        item.pillar.position.z -= 165;
+                        item.beacon.position.z = item.pillar.position.z;
+                    }
+                }
+
+                // Spawn new waves ahead
+                nextSpawnZ += moveDist;
+                while (nextSpawnZ > -115) {
+                    spawnWavePattern();
+                }
+
+                const playerHalfW = 0.34;
+                const playerBottom = state.playerY;
+                const playerTop = state.playerY + (state.isSliding ? 0.92 : 1.78);
+                const playerZ = 0;
+                const prevPlayerZ = -moveDist;
+
+                // Update and check obstacles (including moving trains)
+                for (let i = obstacles.length - 1; i >= 0; i--) {
+                    const obs = obstacles[i];
+                    const prevObsZ = obs.z;
+                    obs.z += (state.speed + obs.extraSpeed) * dt;
+                    obs.mesh.position.z = obs.z;
+
+                    if (obs.z > 14) {
+                        scene.remove(obs.mesh);
+                        obstacles.splice(i, 1);
+                        continue;
+                    }
+
+                    if (!obs.shattered && state.invulnTimer <= 0) {
+                        const dx = Math.abs(state.currentLaneX - obs.x);
+                        const overlapX = dx < (playerHalfW + obs.halfW);
+
+                        const zMinNow = obs.z - obs.halfL;
+                        const zMaxNow = obs.z + obs.halfL;
+                        const zMinPrev = prevObsZ - obs.halfL;
+                        const zMaxPrev = prevObsZ + obs.halfL;
+
+                        const sweptMinZ = Math.min(zMinPrev, zMinNow);
+                        const sweptMaxZ = Math.max(zMaxPrev, zMaxNow);
+                        const pMinZ = Math.min(prevPlayerZ, playerZ) - 0.25;
+                        const pMaxZ = Math.max(prevPlayerZ, playerZ) + 0.25;
+
+                        const overlapZ = pMaxZ >= sweptMinZ && pMinZ <= sweptMaxZ;
+
+                        if (overlapX && overlapZ) {
+                            const clearsOver = playerBottom >= obs.height - 0.14;
+                            const clearsUnder = obs.requiresSlide && state.isSliding && playerTop <= 1.12;
+
+                            if (!clearsOver && !clearsUnder) {
+                                if (state.mode === 'NO_COIN') {
+                                    triggerGameOver('obstacle');
+                                    return;
+                                } else {
+                                    shatterObstacle(obs);
+                                    if (state.lives > 1) {
+                                        triggerStumble();
+                                    } else {
+                                        triggerGameOver('obstacle');
+                                        return;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Update and check coins
+                const coinHitRadius = state.mode === 'NO_COIN'
+                    ? NO_COIN_HITBOX_RADIUS
+                    : NORMAL_COIN_HITBOX_RADIUS;
+
+                for (let i = coins.length - 1; i >= 0; i--) {
+                    const c = coins[i];
+                    const prevCoinZ = c.z;
+                    c.z += moveDist;
+                    c.mesh.position.z = c.z;
+                    c.mesh.rotation.y = time * 3.6 + i * 0.4;
+
+                    if (c.hbVisual) {
+                        c.hbVisual.visible = state.mode === 'NO_COIN' && state.showNoCoinHitbox;
+                    }
+
+                    if (c.z > 12) {
+                        scene.remove(c.mesh);
+                        coins.splice(i, 1);
+                        continue;
+                    }
+
+                    if (!c.collected) {
+                        if (state.mode === 'NO_COIN') {
+                            // Colisão contínua em 3D: evita atravessar o núcleo da moeda
+                            // entre frames rápidos e reduz falsos positivos ao trocar de faixa.
+                            const targetX = LANES[state.targetLane] * LANE_WIDTH;
+                            const predictedX = state.currentLaneX
+                                + (targetX - state.currentLaneX) * Math.min(1, dt * 15);
+                            const predictedY = state.isJumping
+                                ? Math.max(0, state.playerY + state.playerVelY * dt - 0.5 * state.gravity * dt * dt)
+                                : state.playerY;
+                            const playerCenterY = predictedY + (state.isSliding ? 0.55 : 0.95);
+
+                            const relStart = {
+                                x: state.currentLaneX - c.x,
+                                y: (state.playerY + (state.isSliding ? 0.55 : 0.95)) - c.y,
+                                z: -prevCoinZ
+                            };
+                            const relEnd = {
+                                x: predictedX - c.x,
+                                y: playerCenterY - c.y,
+                                z: -c.z
+                            };
+                            const vx = relEnd.x - relStart.x;
+                            const vy = relEnd.y - relStart.y;
+                            const vz = relEnd.z - relStart.z;
+                            const denom = vx * vx + vy * vy + vz * vz;
+                            const t = denom > 1e-9
+                                ? THREE.MathUtils.clamp(
+                                    -(relStart.x * vx + relStart.y * vy + relStart.z * vz) / denom,
+                                    0,
+                                    1
+                                )
+                                : 0;
+                            const closestX = relStart.x + vx * t;
+                            const closestY = relStart.y + vy * t;
+                            const closestZ = relStart.z + vz * t;
+                            const radius = NO_COIN_HITBOX_RADIUS + 0.04;
+
+                            if (closestX * closestX + closestY * closestY + closestZ * closestZ <= radius * radius) {
+                                c.collected = true;
+                                c.mesh.visible = false;
+                                spawnBurst(c.x, c.y, c.z, 0xef4444, 14);
+                                triggerGameOver('coin');
+                                return;
+                            }
+                        } else {
+                            const dx = state.currentLaneX - c.x;
+                            const dy = (state.playerY + (state.isSliding ? 0.55 : 0.95)) - c.y;
+                            const minZ = Math.min(prevCoinZ, c.z) - coinHitRadius;
+                            const maxZ = Math.max(prevCoinZ, c.z) + coinHitRadius;
+                            const inZ = playerZ >= minZ && playerZ <= maxZ;
+                            const radSum = coinHitRadius + 0.42;
+
+                            if (inZ && dx * dx + dy * dy <= radSum * radSum) {
+                                c.collected = true;
+                                c.mesh.visible = false;
+                                state.coins += 1;
+                                state.score += 25;
+                                sfx.coin();
+                                spawnBurst(c.x, c.y, c.z, 0xfbbf24, 6);
+                            }
+                        }
+                    }
+                }
+
+                // Update and check heal pickups (Normal mode)
+                for (let i = healPickups.length - 1; i >= 0; i--) {
+                    const h = healPickups[i];
+                    h.z += moveDist;
+                    h.mesh.position.z = h.z;
+                    h.orb.rotation.y = time * 2.8;
+                    h.orb.position.y = Math.sin(time * 4 + i) * 0.12;
+
+                    if (h.z > 12) {
+                        scene.remove(h.mesh);
+                        healPickups.splice(i, 1);
+                        continue;
+                    }
+
+                    if (!h.collected && state.mode === 'NORMAL') {
+                        const dx = Math.abs(state.currentLaneX - h.x);
+                        const dy = Math.abs((state.playerY + 0.95) - h.y);
+                        const dz = Math.abs(h.z - playerZ);
+
+                        if (dx < 0.82 && dy < 1.05 && dz < 0.85) {
+                            h.collected = true;
+                            h.mesh.visible = false;
+                            spawnBurst(h.x, h.y, h.z, 0x34d399, 10);
+                            sfx.heal();
+
+                            if (state.lives < state.maxLives) {
+                                state.lives += 1;
+                                renderHeartsHUD();
+                                showStatusBanner(`Vida recuperada! (${state.lives}/${state.maxLives})`, 'heal');
+                            } else {
+                                state.score += 100;
+                                showStatusBanner('Vidas cheias! +100 pts', 'heal');
+                            }
+                        }
+                    }
+                }
+
+                // Update fixed particle pool
+                for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+                    const p = particlePool[i];
+                    if (!p.active) continue;
+                    p.life -= dt;
+                    if (p.life <= 0) {
+                        p.active = false;
+                        p.mesh.visible = false;
+                        continue;
+                    }
+                    p.vy -= 12 * dt;
+                    p.mesh.position.x += p.vx * dt;
+                    p.mesh.position.y += p.vy * dt;
+                    p.mesh.position.z += p.vz * dt;
+                    p.mat.opacity = Math.max(0, p.life / p.maxLife);
+                }
+
+                updateHUD();
+            }
+
+            function updatePlayer(dt, time) {
+                const targetX = LANES[state.targetLane] * LANE_WIDTH;
+                const prevX = state.currentLaneX;
+                state.currentLaneX += (targetX - state.currentLaneX) * Math.min(1, dt * 15);
+                const laneVelX = (state.currentLaneX - prevX) / Math.max(0.0001, dt);
+
+                if (state.status === 'GAMEOVER') {
+                    state.deathTimer += dt;
+                    const t = Math.min(1, state.deathTimer / state.deathDuration);
+                    playerRoot.position.x = state.currentLaneX;
+                    playerRoot.position.y = -t * t * 6.5;
+                    playerRig.rotation.x = t * 1.35;
+                    playerRig.rotation.z = Math.sin(t * 10) * 0.25;
+                    bodyPivot.position.y = 1.02;
+                    bodyPivot.rotation.x = 0.35;
+                    auraGroup.position.y = 1.05;
+                    invulnShieldMesh.visible = false;
+
+                    camera.position.x += (state.currentLaneX * 0.55 - camera.position.x) * Math.min(1, dt * 6);
+                    camera.position.y += (3.6 - camera.position.y) * Math.min(1, dt * 6);
+                    camera.lookAt(state.currentLaneX * 0.45, 0.4, -5);
+
+                    if (state.deathTimer >= state.deathDuration) {
+                        presentGameOverModal();
+                    }
+                    return;
+                }
+
+                if (state.status === 'MENU') {
+                    resetPlayerPose();
+                    const idleSwing = Math.sin(time * 3.2);
+                    bodyPivot.position.y = 1.02 + Math.abs(idleSwing) * 0.04;
+                    bodyPivot.rotation.x = 0.14;
+                    leftArm.shoulder.rotation.x = -0.35 + idleSwing * 0.22;
+                    rightArm.shoulder.rotation.x = 0.35 - idleSwing * 0.22;
+                    leftLeg.hip.rotation.x = 0.25 - idleSwing * 0.18;
+                    rightLeg.hip.rotation.x = -0.25 + idleSwing * 0.18;
+
+                    camera.position.x = Math.sin(time * 0.55) * 1.4;
+                    camera.position.y = 2.25 + Math.cos(time * 0.8) * 0.15;
+                    camera.position.z = 4.6;
+                    camera.lookAt(0, 1.25, 0);
+                    return;
+                }
+
+                // Vertical jump physics
+                if (state.isJumping) {
+                    state.playerY += state.playerVelY * dt;
+                    state.playerVelY -= state.gravity * dt;
+                    if (state.playerY <= 0) {
+                        state.playerY = 0;
+                        state.playerVelY = 0;
+                        state.isJumping = false;
+                    }
+                }
+
+                // Slide timer
+                if (state.isSliding) {
+                    state.slideTimer -= dt;
+                    if (state.slideTimer <= 0) {
+                        state.isSliding = false;
+                        state.slideTimer = 0;
+                    }
+                }
+
+                // Stumble timer
+                if (state.isStumbling) {
+                    state.stumbleTimer -= dt;
+                    if (state.stumbleTimer <= 0) {
+                        state.isStumbling = false;
+                        state.stumbleTimer = 0;
+                    }
+                }
+
+                playerRoot.position.x = state.currentLaneX;
+                playerRoot.position.y = state.playerY;
+                playerRoot.rotation.z = THREE.MathUtils.clamp(-laneVelX * 0.025, -0.24, 0.24);
+
+                // Blinking during invulnerability frames
+                if (state.invulnTimer > 0) {
+                    playerRig.visible = Math.floor(time * 22) % 2 === 0;
+                    invulnShieldMesh.visible = true;
+                    invulnShieldMesh.position.y = state.isSliding ? 0.62 : 1.05;
+                    invulnShieldMesh.rotation.y = time * 3.5;
+                } else {
+                    playerRig.visible = true;
+                    invulnShieldMesh.visible = false;
+                }
+
+                auraGroup.position.y = state.isSliding ? 0.62 : 1.05;
+
+                // Pose & Run Cycle
+                const ch = getCharacterById(state.selectedCharId);
+                const strideFreq = (8.5 + (state.speed - 18) * 0.35) * (ch.runStyle === 'sprinter' ? 1.12 : 1.0);
+                const phase = time * strideFreq;
+                const sinP = Math.sin(phase);
+                const cosP = Math.cos(phase);
+
+                playerRig.rotation.x = 0;
+                playerRig.rotation.y = 0;
+                playerRig.rotation.z = 0;
+                headGroup.rotation.set(0, 0, 0);
+
+                if (state.isStumbling) {
+                    const stumbleProgress = 1 - Math.max(0, state.stumbleTimer / state.stumbleDuration);
+                    bodyPivot.position.y = 0.78;
+                    bodyPivot.rotation.x = 0.62;
+                    bodyPivot.rotation.z = Math.sin(stumbleProgress * Math.PI * 3) * 0.34;
+                    headGroup.rotation.x = -0.35;
+                    leftArm.shoulder.rotation.x = -0.85;
+                    rightArm.shoulder.rotation.x = 0.75;
+                    leftLeg.hip.rotation.x = -0.55;
+                    rightLeg.hip.rotation.x = 0.65;
+                } else if (state.isSliding) {
+                    bodyPivot.position.y = 0.46;
+                    bodyPivot.rotation.x = -0.82;
+                    bodyPivot.rotation.z = 0;
+                    headGroup.rotation.x = 0.65;
+                    leftArm.shoulder.rotation.x = 0.55;
+                    leftArm.elbow.rotation.x = -0.4;
+                    rightArm.shoulder.rotation.x = 0.55;
+                    rightArm.elbow.rotation.x = -0.4;
+                    leftLeg.hip.rotation.x = 1.15;
+                    leftLeg.knee.rotation.x = -0.85;
+                    rightLeg.hip.rotation.x = 0.35;
+                    rightLeg.knee.rotation.x = -0.3;
+                } else if (state.isJumping) {
+                    const upFactor = THREE.MathUtils.clamp(state.playerVelY / state.jumpForce, -1, 1);
+                    bodyPivot.position.y = 1.08;
+                    bodyPivot.rotation.x = -upFactor * 0.24;
+                    bodyPivot.rotation.z = 0;
+                    headGroup.rotation.x = upFactor * 0.18;
+                    leftArm.shoulder.rotation.x = -0.75 - upFactor * 0.3;
+                    leftArm.elbow.rotation.x = -0.5;
+                    rightArm.shoulder.rotation.x = 0.55 + upFactor * 0.25;
+                    rightArm.elbow.rotation.x = -0.45;
+                    leftLeg.hip.rotation.x = -0.65;
+                    leftLeg.knee.rotation.x = -0.85;
+                    rightLeg.hip.rotation.x = 0.5;
+                    rightLeg.knee.rotation.x = -0.55;
+                } else {
+                    const bob = Math.abs(cosP) * 0.11;
+                    const lean = ch.runStyle === 'cyber' || ch.runStyle === 'sprinter' ? 0.28 : 0.19;
+                    bodyPivot.position.y = 1.0 + bob;
+                    bodyPivot.rotation.x = lean;
+                    bodyPivot.rotation.z = sinP * 0.06;
+
+                    leftLeg.hip.rotation.x = sinP * 0.92;
+                    leftLeg.knee.rotation.x = Math.max(0, -cosP) * -1.05;
+                    rightLeg.hip.rotation.x = -sinP * 0.92;
+                    rightLeg.knee.rotation.x = Math.max(0, cosP) * -1.05;
+
+                    leftArm.shoulder.rotation.x = -sinP * 0.85;
+                    leftArm.elbow.rotation.x = -0.55 - Math.max(0, sinP) * 0.45;
+                    rightArm.shoulder.rotation.x = sinP * 0.85;
+                    rightArm.elbow.rotation.x = -0.55 - Math.max(0, -sinP) * 0.45;
+                }
+
+                // Dynamic Camera Follow + Stumble Shake
+                let shakeX = 0;
+                let shakeY = 0;
+                if (state.isStumbling) {
+                    shakeX = (Math.random() - 0.5) * 0.34;
+                    shakeY = (Math.random() - 0.5) * 0.26;
+                }
+
+                const desiredCamX = state.currentLaneX * 0.62 + shakeX;
+                const desiredCamY = 3.85 + state.playerY * 0.45 + shakeY;
+                camera.position.x += (desiredCamX - camera.position.x) * Math.min(1, dt * 10);
+                camera.position.y += (desiredCamY - camera.position.y) * Math.min(1, dt * 9);
+                camera.position.z = 7.4;
+                camera.lookAt(state.currentLaneX * 0.48, 1.25 + state.playerY * 0.35, -7.5);
+            }
+
+            // 8. ROSTER, UI BINDINGS & INITIALIZATION
+            function renderCharacterRoster() {
+                const grid = document.getElementById('character-roster-grid');
+                if (!grid) return;
+
+                const query = (state.rosterSearch || '').trim().toLowerCase();
+                const filterKey = state.rosterFilter || 'ALL';
+
+                const filtered = CHARACTERS_50.filter((c) => {
+                    const matchesFilter = filterKey === 'ALL' || c.category === filterKey;
+                    const matchesQuery = !query ||
+                        c.name.toLowerCase().includes(query) ||
+                        c.title.toLowerCase().includes(query) ||
+                        c.code.includes(query);
+                    return matchesFilter && matchesQuery;
+                });
+
+                grid.innerHTML = '';
+                filtered.forEach((c) => {
+                    const isSelected = c.id === state.selectedCharId;
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = isSelected
+                        ? 'text-left p-2.5 rounded-xl border-2 border-cyan-400 bg-cyan-500/20 transition flex flex-col justify-between gap-1'
+                        : 'text-left p-2.5 rounded-xl border border-slate-800 bg-slate-950/75 hover:border-slate-600 transition flex flex-col justify-between gap-1';
+
+                    btn.innerHTML = `
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-[10px] font-mono font-bold text-slate-400">#${c.code}</span>
+                            <span class="inline-flex items-center gap-1">
+                                <span class="w-2.5 h-2.5 rounded-full" style="background:${c.suitColor}"></span>
+                                <span class="w-2.5 h-2.5 rounded-full" style="background:${c.capeColor}"></span>
+                            </span>
+                        </div>
+                        <div class="text-xs font-extrabold text-white truncate">${c.name}</div>
+                        <div class="text-[10px] text-slate-400 truncate">${c.category}</div>
+                    `;
+
+                    btn.addEventListener('click', () => {
+                        sfx.init();
+                        applyCharacterPreset(c.id, true);
+                        syncCustomizationInputs();
+                        renderCharacterRoster();
+                    });
+                    grid.appendChild(btn);
+                });
+            }
+
+            function populateMapAndQuickSelects() {
+                const mapSelect = document.getElementById('map-select');
+                const quickMapSelect = document.getElementById('quick-map-select');
+                const quickCharSelect = document.getElementById('quick-char-select');
+
+                if (mapSelect) {
+                    mapSelect.innerHTML = '';
+                    PLAYABLE_MAPS.forEach((m) => {
+                        const opt = document.createElement('option');
+                        opt.value = m.id;
+                        opt.textContent = `${m.name} (${Math.round(m.speedMult * 100)}%)`;
+                        mapSelect.appendChild(opt);
+                    });
+                    mapSelect.value = state.selectedMapId;
+                }
+
+                if (quickMapSelect) {
+                    quickMapSelect.innerHTML = '';
+                    PLAYABLE_MAPS.forEach((m) => {
+                        const opt = document.createElement('option');
+                        opt.value = m.id;
+                        opt.textContent = m.name;
+                        quickMapSelect.appendChild(opt);
+                    });
+                    quickMapSelect.value = state.selectedMapId;
+                }
+
+                if (quickCharSelect) {
+                    quickCharSelect.innerHTML = '';
+                    CHARACTERS_50.forEach((c) => {
+                        const opt = document.createElement('option');
+                        opt.value = String(c.id);
+                        opt.textContent = `#${c.code} ${c.name}`;
+                        quickCharSelect.appendChild(opt);
+                    });
+                    quickCharSelect.value = String(state.selectedCharId);
+                }
+            }
+
+            function syncCustomizationInputs() {
+                const { capeStyle, capeColor, auraColor, auraSize, auraIntensity } = state.custom;
+
+                const capeStyleEl = document.getElementById('cape-style-select');
+                const quickCapeStyleEl = document.getElementById('quick-cape-style');
+                const capeColorEl = document.getElementById('cape-color-input');
+                const quickCapeColorEl = document.getElementById('quick-cape-color');
+                const capeHexEl = document.getElementById('cape-color-hex');
+
+                const auraColorEl = document.getElementById('aura-color-input');
+                const quickAuraColorEl = document.getElementById('quick-aura-color');
+                const auraHexEl = document.getElementById('aura-color-hex');
+
+                const auraSizeEl = document.getElementById('aura-size-slider');
+                const quickAuraSizeEl = document.getElementById('quick-aura-size');
+                const auraSizeLbl = document.getElementById('aura-size-label');
+                const quickAuraSizeLbl = document.getElementById('quick-aura-size-val');
+
+                const auraIntEl = document.getElementById('aura-intensity-slider');
+                const quickAuraIntEl = document.getElementById('quick-aura-int');
+                const auraIntLbl = document.getElementById('aura-intensity-label');
+                const quickAuraIntLbl = document.getElementById('quick-aura-int-val');
+
+                const quickCharSelect = document.getElementById('quick-char-select');
+                if (quickCharSelect) quickCharSelect.value = String(state.selectedCharId);
+
+                if (capeStyleEl) capeStyleEl.value = capeStyle;
+                if (quickCapeStyleEl) quickCapeStyleEl.value = capeStyle;
+                if (capeColorEl) capeColorEl.value = capeColor;
+                if (quickCapeColorEl) quickCapeColorEl.value = capeColor;
+                if (capeHexEl) capeHexEl.textContent = String(capeColor).toUpperCase();
+
+                if (auraColorEl) auraColorEl.value = auraColor;
+                if (quickAuraColorEl) quickAuraColorEl.value = auraColor;
+                if (auraHexEl) auraHexEl.textContent = String(auraColor).toUpperCase();
+
+                if (auraSizeEl) auraSizeEl.value = String(auraSize);
+                if (quickAuraSizeEl) quickAuraSizeEl.value = String(auraSize);
+                if (auraSizeLbl) auraSizeLbl.textContent = `${Number(auraSize).toFixed(2)}x`;
+                if (quickAuraSizeLbl) quickAuraSizeLbl.textContent = `${Number(auraSize).toFixed(2)}x`;
+
+                const pct = `${Math.round(Number(auraIntensity) * 100)}%`;
+                if (auraIntEl) auraIntEl.value = String(auraIntensity);
+                if (quickAuraIntEl) quickAuraIntEl.value = String(auraIntensity);
+                if (auraIntLbl) auraIntLbl.textContent = pct;
+                if (quickAuraIntLbl) quickAuraIntLbl.textContent = pct;
+            }
+
+            function bindUIEvents() {
+                const byId = (id) => document.getElementById(id);
+                byId('mode-normal-btn')?.addEventListener('click', () => {
+                    sfx.init(); state.mode = 'NORMAL'; syncModeButtons(); updateHUD(); savePrefs();
+                });
+                byId('mode-nocoin-btn')?.addEventListener('click', () => {
+                    sfx.init(); state.mode = 'NO_COIN'; syncModeButtons(); updateHUD(); savePrefs();
+                });
+                byId('toggle-hitbox-btn')?.addEventListener('click', () => {
+                    state.showNoCoinHitbox = !state.showNoCoinHitbox; syncModeButtons(); savePrefs();
+                });
+
+                byId('map-select')?.addEventListener('change', (e) => {
+                    applyPlayableMap(e.target.value); savePrefs();
+                });
+                byId('quick-map-select')?.addEventListener('change', (e) => {
+                    applyPlayableMap(e.target.value);
+                    if (state.status === 'PLAYING') state.baseSpeed = Math.min(35, (18 + state.elapsedTime * 0.24) * getMapById(state.selectedMapId).speedMult);
+                    savePrefs();
+                });
+                byId('quick-char-select')?.addEventListener('change', (e) => {
+                    applyCharacterPreset(Number(e.target.value), true); syncCustomizationInputs(); renderCharacterRoster();
+                });
+                byId('random-char-btn')?.addEventListener('click', () => {
+                    const id = 1 + Math.floor(Math.random() * CHARACTERS_50.length);
+                    applyCharacterPreset(id, true); syncCustomizationInputs(); renderCharacterRoster();
+                });
+                byId('roster-search')?.addEventListener('input', (e) => {
+                    state.rosterSearch = e.target.value || ''; renderCharacterRoster();
+                });
+                byId('roster-filters')?.addEventListener('click', (e) => {
+                    const btn = e.target.closest('[data-filter]');
+                    if (!btn) return;
+                    state.rosterFilter = btn.dataset.filter || 'ALL';
+                    byId('roster-filters').querySelectorAll('[data-filter]').forEach((el) => {
+                        el.className = el === btn
+                            ? 'roster-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-cyan-500/25 text-cyan-200 border border-cyan-400/50'
+                            : 'roster-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800/80 text-slate-300 border border-slate-700';
+                    });
+                    renderCharacterRoster();
+                });
+
+                const updateCustom = (key, value) => {
+                    state.custom[key] = value;
+                    applyCustomizationToVisuals(); syncCustomizationInputs(); savePrefs();
+                };
+                ['cape-style-select', 'quick-cape-style'].forEach((id) => byId(id)?.addEventListener('change', (e) => updateCustom('capeStyle', e.target.value)));
+                ['cape-color-input', 'quick-cape-color'].forEach((id) => byId(id)?.addEventListener('input', (e) => updateCustom('capeColor', e.target.value)));
+                ['aura-color-input', 'quick-aura-color'].forEach((id) => byId(id)?.addEventListener('input', (e) => updateCustom('auraColor', e.target.value)));
+                ['aura-size-slider', 'quick-aura-size'].forEach((id) => byId(id)?.addEventListener('input', (e) => updateCustom('auraSize', THREE.MathUtils.clamp(Number(e.target.value) || 1.15, 0.4, 2.2))));
+                ['aura-intensity-slider', 'quick-aura-int'].forEach((id) => byId(id)?.addEventListener('input', (e) => updateCustom('auraIntensity', THREE.MathUtils.clamp(Number(e.target.value) || 0, 0, 1))));
+
+                byId('start-game-btn')?.addEventListener('click', startGame);
+                byId('pause-btn')?.addEventListener('click', togglePause);
+                byId('resume-btn')?.addEventListener('click', togglePause);
+                byId('pause-menu-btn')?.addEventListener('click', returnToMenu);
+                byId('gameover-menu-btn')?.addEventListener('click', returnToMenu);
+                byId('restart-btn')?.addEventListener('click', startGame);
+                byId('quick-custom-btn')?.addEventListener('click', () => byId('quick-drawer')?.classList.toggle('hidden-screen'));
+                byId('close-quick-drawer')?.addEventListener('click', () => byId('quick-drawer')?.classList.add('hidden-screen'));
+
+                byId('touch-left')?.addEventListener('click', () => requestLaneChange(-1));
+                byId('touch-right')?.addEventListener('click', () => requestLaneChange(1));
+                byId('touch-jump')?.addEventListener('click', requestJump);
+                byId('touch-slide')?.addEventListener('click', requestSlide);
+
+                window.addEventListener('keydown', (e) => {
+                    const target = e.target;
+                    if (target && /INPUT|SELECT|TEXTAREA/.test(target.tagName)) return;
+                    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
+                    if (e.repeat && ['ArrowLeft', 'ArrowRight', 'a', 'd', 'A', 'D'].includes(e.key)) return;
+                    switch (e.key) {
+                        case 'ArrowLeft': case 'a': case 'A': requestLaneChange(-1); break;
+                        case 'ArrowRight': case 'd': case 'D': requestLaneChange(1); break;
+                        case 'ArrowUp': case 'w': case 'W': case ' ': requestJump(); break;
+                        case 'ArrowDown': case 's': case 'S': requestSlide(); break;
+                        case 'Escape': if (state.status === 'PLAYING') togglePause(); break;
+                    }
+                }, { passive: false });
+                window.addEventListener('resize', () => { updateRendererSize(); syncTouchControlsVisibility(); });
+                document.addEventListener('visibilitychange', () => {
+                    if (document.hidden && state.status === 'PLAYING' && !state.isPaused) togglePause();
+                });
+            }
+
+            let lastFrameTime = performance.now();
+            let elapsedTotal = 0;
+            function animate(now) {
+                requestAnimationFrame(animate);
+                try {
+                    const currentNow = typeof now === 'number' ? now : performance.now();
+                    const rawDt = (currentNow - lastFrameTime) / 1000;
+                    lastFrameTime = currentNow;
+                    const dt = Math.min(0.05, Math.max(0.001, rawDt));
+                    updateRendererSize();
+
+                    if (state.status !== 'MENU') {
+                        if (state.isPaused) {
+                            updateCapePhysics(elapsedTotal, 0.25);
+                            updateAuraAnimation(elapsedTotal);
+                        } else {
+                            const subSteps = Math.max(1, Math.ceil(dt / 0.02));
+                            const stepDt = dt / subSteps;
+                            for (let i = 0; i < subSteps; i++) {
+                                elapsedTotal += stepDt;
+                                if (state.status === 'PLAYING') updateWorldAndCollisions(stepDt, elapsedTotal);
+                                updatePlayer(stepDt, elapsedTotal);
+                            }
+                            updateCapePhysics(elapsedTotal, state.speed / 18);
+                            updateAuraAnimation(elapsedTotal);
+                        }
+                    } else {
+                        elapsedTotal += dt;
+                        updateCapePhysics(elapsedTotal, 0.35);
+                        updateAuraAnimation(elapsedTotal);
+                        updatePlayer(dt, elapsedTotal);
+                    }
+                    renderer.render(scene, camera);
+                } catch (loopErr) {
+                    console.error('Aether Runner loop error:', loopErr);
+                }
+            }
+
+            // Initialize in a deterministic order after every helper has been declared.
+            loadSavedPrefs();
+            populateMapAndQuickSelects();
+            applyPlayableMap(state.selectedMapId);
+            applyCharacterPreset(state.selectedCharId, false);
+            syncCustomizationInputs();
+            renderCharacterRoster();
+            syncModeButtons();
+            updateHUD();
+            const bestScoreEl = document.getElementById('menu-best-score');
+            const bestModeEl = document.getElementById('menu-best-mode');
+            if (bestScoreEl) bestScoreEl.textContent = String(Math.floor(state.bestScore || 0));
+            if (bestModeEl) bestModeEl.textContent = state.mode === 'NO_COIN' ? 'Modo No-Coin' : 'Modo Normal';
+            bindUIEvents();
+            requestAnimationFrame(animate);
+        })();
+    </script>
+</body>
+</html>
